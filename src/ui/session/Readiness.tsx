@@ -1,15 +1,24 @@
 import { useState } from 'react'
 import type { Session } from '../../domain/plan'
-import type { Permit } from '../../domain/screening'
 import { MATERNITY_FLAG_TEXT, RED_FLAGS, RED_FLAG_TEXT, maternityFlags, preparations, readiness, type MaternityFlag, type RedFlag } from '../../domain/readiness'
-import { begin, hold } from '../../state/actions'
+import type { AppState } from '../../domain/schema'
+import { begin, hold, tweakFor } from '../../state/actions'
+import { inPlay, type View } from '../../state/derive'
 import { update } from '../../state/store'
+import { AdaptToday } from '../Adapt'
+import { countMoves } from '../describe'
 import { Button, CheckGroup, PageTitle, RadioGroup, focusFirstError } from '../kit'
 import { go } from '../route'
 import { allowSound } from '../useClock'
 
+type Ready = View & { program: NonNullable<View['program']>; permit: NonNullable<View['permit']>; fit: NonNullable<View['fit']> }
+
 /** ถามก่อนฝึกทุกครั้ง ใช้เวลาไม่ถึงครึ่งนาที */
-export function ReadinessCheck({ session, permit, today }: { session: Session; permit: Permit; today: string }) {
+export function ReadinessCheck({ session: planned, state, view }: { session: Session; state: AppState; view: Ready }) {
+  const { permit, today } = view
+  const adapt = tweakFor(state, planned.id, today)
+  const session = inPlay(view, planned, adapt ? { adapt } : {})
+  const moves = countMoves(session)
   const [flags, setFlags] = useState<(RedFlag | MaternityFlag)[] | null>(null)
   const [sick, setSick] = useState<'yes' | 'no' | null>(null)
   const [energy, setEnergy] = useState<'good' | 'low' | null>(null)
@@ -42,13 +51,21 @@ export function ReadinessCheck({ session, permit, today }: { session: Session; p
     } else if (r === 'rest') setResting(true)
     else {
       allowSound()
-      update((s) => begin(s, session.id, r === 'light', new Date().toISOString()))
+      update((s) => begin(s, session.id, r === 'light', new Date().toISOString(), adapt))
     }
   }
 
   return (
     <main className="wrap narrow stack">
       <PageTitle focusKey="ready">พร้อมฝึก{session.title}ไหม</PageTitle>
+      <div className="line">
+        <ul className="tags" aria-label="การฝึกครั้งนี้">
+          <li>{session.minutes} นาที</li>
+          {moves > 0 && <li>{moves} ท่า</li>}
+          {adapt && <li>ปรับเฉพาะวันนี้</li>}
+        </ul>
+        <AdaptToday session={planned} state={state} view={view} />
+      </div>
       <CheckGroup
         legend="วันนี้มีอาการเหล่านี้ไหม"
         options={[

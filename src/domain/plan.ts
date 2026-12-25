@@ -12,7 +12,7 @@ import type { Exercise, Level, Limitation, Muscle, Pattern } from './types'
  * จัดแผนจากกฎที่ตรวจสอบได้ ข้อมูลชุดเดิมให้แผนเดิมเสมอ ไม่มีการสุ่มและไม่ใช้ AI
  * แผนไม่ถูกเก็บลงเครื่อง แต่คำนวณใหม่ทุกครั้งที่เปิด กฎความปลอดภัยที่แก้ในรุ่นใหม่จึงมีผลทันที
  */
-export const ENGINE_VERSION = '1.1.0'
+export const ENGINE_VERSION = '1.2.0'
 
 export type Focus = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'cardio' | 'mobility'
 
@@ -23,6 +23,8 @@ export interface Item {
   reps?: [number, number]
   seconds?: number
   rest: number
+  /** จำนวนเซ็ตเต็มตามแผน มีเมื่อปรับการฝึกเฉพาะวัน เพื่อไม่ให้นับว่าทำครบแล้วเพิ่มน้ำหนัก */
+  full?: number
   /** ควรเหลือแรงทำได้อีกกี่ครั้งเมื่อจบเซ็ต */
   reserve?: number
 }
@@ -233,6 +235,9 @@ function targetLevel(c: Ctx, phase: number): Level {
   if (easy || c.level === 2) return !easy && phase >= 3 ? 3 : 2
   return 3
 }
+
+/** ระดับท่าสูงสุดที่เสนอแทนให้เฉพาะวันได้ */
+export const levelCap = (level: Level, p: Permit): Level => (p.ceiling === 'light' || p.maternity ? 1 : needsEasy(p) && level > 2 ? 2 : level)
 
 const readyFor = (c: Ctx, e: Exercise) => c.level > 1 || e.level === 1 || e.loadable === true
 
@@ -540,7 +545,7 @@ function cardioPlan(c: Ctx, week: number, phase: number, slot: CardioSlot, minut
 
 // ───────── รวมเป็นแผน ─────────
 
-const blockSeconds = (b: Block): number => (b.type === 'cardio' ? b.cardio.minutes * 60 : b.items.reduce((s, i) => s + itemSeconds(i), 0))
+export const blockSeconds = (b: Block): number => (b.type === 'cardio' ? b.cardio.minutes * 60 : b.items.reduce((s, i) => s + itemSeconds(i), 0))
 
 const cardioShare: Record<GoalType, number> = { lose: 0.35, cardio: 0.4, health: 0.35, mobility: 0.25, muscle: 0, strength: 0 }
 

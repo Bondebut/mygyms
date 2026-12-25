@@ -1,16 +1,20 @@
 import { useState } from 'react'
-import { addDays, logDay, thaiDate } from '../../domain/dates'
+import { addDays, daysBetween, logDay, thaiDate } from '../../domain/dates'
 import { EXERCISE_BY_ID } from '../../domain/exercises'
 import { METRIC_INFO, testOk } from '../../domain/goals'
 import { METRICS, type AppState, type Measure, type Metric, type Profile, type SessionLog } from '../../domain/schema'
 import type { Permit } from '../../domain/screening'
-import { exerciseTrend, weeklyStats } from '../../domain/stats'
+import { weeklySets } from '../../domain/plan'
+import { STEADY, exerciseTrend, records, steadyWeeks, trainedSets, weeklyStats } from '../../domain/stats'
 import { addMeasure, newId, removeLog, removeMeasure } from '../../state/actions'
 import type { View } from '../../state/derive'
 import { update } from '../../state/store'
 import { BarChart, LineChart } from '../Chart'
-import { Button, Dialog, NumberField, PageTitle, SourceLink, focusFirstError, parseNumber } from '../kit'
+import { setText } from '../describe'
+import { Button, Dialog, Meter, NumberField, PageTitle, SourceLink, focusFirstError, parseNumber } from '../kit'
+import { LogDialog } from '../LogDialog'
 import { go } from '../route'
+import { MUSCLE_TEXT } from '../text'
 
 const STOP_TEXT = { symptom: 'หยุดเพราะมีอาการ', pain: 'หยุดเพราะเจ็บ', time: 'จบก่อนครบ' } as const
 
@@ -21,6 +25,9 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
   const noWeight = !(view.permit?.weightTalkOk ?? !state.profile?.health.conditions.includes('eatingDisorder'))
   const shown = (m: Metric) => !(noWeight && (m === 'weight' || m === 'waist'))
   const withData = METRICS.filter((m) => shown(m) && measures.some((x) => x.metric === m))
+  const [looking, setLooking] = useState<string | null>(null)
+  const steady = steadyWeeks(weeks)
+  const days = state.profile?.setup.days.length ?? STEADY
   const [gone, setGone] = useState<{ measure: Measure } | { log: SessionLog } | null>(null)
   const trained = [...new Set(logs.flatMap((l) => l.entries.filter((e) => e.sets.length).map((e) => e.exerciseId)))].filter((id) => EXERCISE_BY_ID.has(id))
 
@@ -69,6 +76,18 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
 
       {weeks.length > 0 && (
         <section>
+          <BarChart title="จำนวนครั้งที่ฝึกต่อสัปดาห์" unit="ครั้ง" target={days} bars={weeks.map((w) => ({ label: thaiDate(w.start), value: w.sessions }))} />
+          <p>
+            {steady >= 2 ? `ฝึกอย่างน้อยสัปดาห์ละ ${STEADY} ครั้งต่อเนื่องมา ${steady} สัปดาห์แล้ว` : `ฝึกให้ได้อย่างน้อยสัปดาห์ละ ${STEADY} ครั้งก่อน แล้วค่อยเพิ่มจนครบตามแผน`}{' '}
+            นับเป็นสัปดาห์ พลาดไปวันสองวันไม่เป็นไร
+          </p>
+        </section>
+      )}
+
+      <WeekMuscles state={state} view={view} />
+
+      {weeks.length > 0 && (
+        <section>
           <BarChart
             title="คาร์ดิโอรายสัปดาห์"
             unit="นาที"
@@ -101,8 +120,8 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
                       {l.stopped && ` (${STOP_TEXT[l.stopped]})`}
                     </span>
                   </span>
-                  <Button tone="quiet" aria-label={`ลบ ${l.title} วันที่ ${thaiDate(logDay(l), true)}`} onClick={() => setGone({ log: l })}>
-                    ลบ
+                  <Button tone="plain" aria-label={`ดูและแก้ ${l.title} วันที่ ${thaiDate(logDay(l), true)}`} onClick={() => setLooking(l.id)}>
+                    ดูและแก้
                   </Button>
                 </li>
               ))}
@@ -110,6 +129,8 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
           {logs.length > 30 && <p className="soft">แสดง 30 ครั้งล่าสุด ข้อมูลทั้งหมดอยู่ในไฟล์สำรอง</p>}
         </section>
       )}
+
+      <LogDialog log={logs.find((l) => l.id === looking) ?? null} onClose={() => setLooking(null)} onDelete={(l) => setGone({ log: l })} />
 
       <Dialog open={gone !== null} onClose={() => setGone(null)} title={gone && 'log' in gone ? 'ลบบันทึกการฝึกนี้' : 'ลบค่าที่วัดนี้'}>
         {gone && (
@@ -143,12 +164,66 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
   )
 }
 
+/** กล้ามเนื้อที่ฝึกแล้วในสัปดาห์นี้เทียบกับแผน เห็นได้ว่ามัดไหนยังขาด */
+function WeekMuscles({ state, view }: { state: AppState; view: View }) {
+  const week = view.program?.weeks[view.week - 1]
+  if (!week || !view.start) return null
+  const from = addDays(view.start, (view.week - 1) * 7)
+  const mine = state.logs.filter((l) => daysBetween(from, logDay(l)) >= 0 && daysBetween(from, logDay(l)) < 7)
+  const done = trainedSets(mine)
+  const plan = [...weeklySets(week)].sort((a, b) => b[1] - a[1])
+  if (!plan.length) return null
+  return (
+    <section>
+      <h2>
+        กล้ามเนื้อที่ฝึกสัปดาห์นี้ <span className="soft">(เซ็ต)</span>
+      </h2>
+      <ul className="muscles">
+        {plan.map(([m, sets]) => (
+          <li key={m}>
+            <span className="move-name">{MUSCLE_TEXT[m]}</span>
+            <Meter value={done.get(m) ?? 0} max={sets} label={`${MUSCLE_TEXT[m]}ฝึกแล้ว ${done.get(m) ?? 0} จาก ${sets} เซ็ต`} />
+            <span aria-hidden="true">
+              {done.get(m) ?? 0} จาก {sets}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="soft">มัดที่ช่วยออกแรงนับครึ่งเซ็ต</p>
+    </section>
+  )
+}
+
+/** สถิติล่าสุดที่แสดงก่อนกดดูทั้งหมด */
+const TOP = 5
+
+const Best = ({ list }: { list: ReturnType<typeof records> }) => (
+  <ul className="records">
+    {list.map((r) => (
+      <li key={r.exerciseId}>
+        <span className="move-name">{EXERCISE_BY_ID.get(r.exerciseId)?.name}</span>
+        <span>{setText(r.set)}</span>
+        <span className="soft">{thaiDate(r.on)}</span>
+      </li>
+    ))}
+  </ul>
+)
+
 function Lifts({ state, ids }: { state: AppState; ids: string[] }) {
   const [id, setId] = useState(ids[0] ?? '')
+  const best = records(state.logs, logDay).filter((r) => ids.includes(r.exerciseId))
   const points = exerciseTrend(id, state.logs, logDay)
   const unit = points[0]?.unit ?? 'ครั้ง'
   return (
     <section>
+      <h2>สถิติที่ดีที่สุด</h2>
+      {best.length > 0 && <Best list={best.slice(0, TOP)} />}
+      {best.length > TOP && (
+        <details>
+          <summary>ดูอีก {best.length - TOP} ท่า</summary>
+          <Best list={best.slice(TOP)} />
+        </details>
+      )}
       <h2>พัฒนาการรายท่า</h2>
       <div className="field">
         <label htmlFor="lift">ท่า</label>

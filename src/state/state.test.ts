@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { TODAY, cleared, goalOf, person } from '../testing/profiles'
 import { addDays } from '../domain/dates'
 import type { Session } from '../domain/plan'
-import type { AppState } from '../domain/schema'
-import { addMeasure, begin, finish, goStep, hasWork, hold, markPain, patchEntry, removeLog, removeMeasure, setCardio, setTimer, swapInSession, syncMeasures, withSwap } from './actions'
-import { agenda, derive, settle, startPlan, tally } from './derive'
+import { stateSchema, type AppState } from '../domain/schema'
+import { addMeasure, begin, editLogSet, lastSetOf, finish, goStep, hasWork, hold, markPain, patchEntry, removeLog, removeMeasure, setCardio, setTimer, setTweak, swapInPlan, swapInSession, tweakFor, syncMeasures, withSwap } from './actions'
+import { activeSession, agenda, derive, inPlay, settle, startPlan, tally } from './derive'
 import { BROKEN_KEY, EMPTY, KEY, backupText, canWrite, load, mergeBackup, readBackup, save, wipe } from './storage'
 
 const NOW = `${TODAY}T03:00:00.000Z`
@@ -279,5 +279,80 @@ describe('ไฟล์สำรอง', () => {
     readBackup(text)
     expect(({} as Record<string, unknown>).x).toBeUndefined()
     expect(Object.prototype).not.toHaveProperty('x')
+  })
+})
+
+describe('ปรับการฝึกเฉพาะวัน', () => {
+  const session = firstSession(ready)
+  const tweaked = setTweak(ready, session.id, TODAY, { minutes: 20, sore: ['chest'] })
+
+  it('ใช้ได้เฉพาะการฝึกนั้นในวันนั้น และแผนหลักไม่เปลี่ยน', () => {
+    expect(tweakFor(tweaked, session.id, TODAY)).toEqual({ minutes: 20, sore: ['chest'] })
+    expect(tweakFor(tweaked, session.id, addDays(TODAY, 1))).toBeUndefined()
+    expect(tweakFor(tweaked, 'w1-d5', TODAY)).toBeUndefined()
+    expect(firstSession(tweaked)).toEqual(session)
+  })
+  it('เลือกกลับเป็นค่าเดิมทั้งหมดคือเลิกปรับ', () => {
+    expect(setTweak(tweaked, session.id, TODAY, {}).tweak).toBeUndefined()
+    expect(setTweak(tweaked, session.id, TODAY, { sore: [] }).tweak).toBeUndefined()
+  })
+  it('การฝึกที่เริ่มแล้วจำที่ปรับไว้ จนจบจึงเลิกใช้', () => {
+    const adapt = tweakFor(tweaked, session.id, TODAY)
+    const s = begin(tweaked, session.id, true, NOW, adapt)
+    const v = derive(s, TODAY)
+    const playing = activeSession(v, s.active)
+    expect(playing).toEqual(inPlay(v, session, { light: true, ...(adapt ? { adapt } : {}) }))
+    expect(playing?.minutes).toBeLessThanOrEqual(20)
+    const id = playing?.blocks.flatMap((b) => (b.type === 'strength' ? b.items : []))[0]?.exerciseId ?? ''
+    const done = finish(patchEntry(s, id, (e) => ({ ...e, sets: [{ reps: 8 }] })), playing as Session, { now: LATER, today: TODAY })
+    expect(done.tweak).toBeUndefined()
+    expect(done.logs).toHaveLength(1)
+  })
+  it('ข้อมูลที่ปรับไว้ผ่านการตรวจรูปแบบ และข้อมูลเก่าที่ไม่มีช่องใหม่ยังเปิดได้', () => {
+    expect(stateSchema.safeParse(begin({ ...tweaked, barKg: 15 }, session.id, false, NOW, { minutes: 15, bodyweight: true })).success).toBe(true)
+    expect(stateSchema.safeParse(JSON.parse(JSON.stringify(ready))).success).toBe(true)
+    expect(load(memory({ [KEY]: JSON.stringify(begin(ready, session.id, false, NOW)) })).status).toBe('ok')
+  })
+})
+
+describe('เปลี่ยนท่า', () => {
+  const session = firstSession(ready)
+  const [a, b] = session.blocks.flatMap((x) => (x.type === 'strength' ? x.items : [])).map((i) => i.exerciseId)
+  it('เปลี่ยนแค่ครั้งนี้ไม่ติดไปในแผน แต่เปลี่ยนทั้งแผนติดไปด้วย', () => {
+    let s = begin(ready, session.id, false, NOW)
+    s = swapInSession(s, a ?? '', 'bird-dog', true)
+    s = swapInSession(s, b ?? '', 'dead-bug')
+    s = patchEntry(s, 'bird-dog', (e) => ({ ...e, sets: [{ reps: 8 }] }))
+    expect(finish(s, session, { now: LATER, today: TODAY }).swaps).toEqual({ [b ?? '']: 'dead-bug' })
+    // เปลี่ยนใจภายหลังให้ใช้ทั้งแผน
+    s = swapInSession(s, a ?? '', 'bird-dog')
+    expect(finish(s, session, { now: LATER, today: TODAY }).swaps).toEqual({ [a ?? '']: 'bird-dog', [b ?? '']: 'dead-bug' })
+  })
+  it('เปลี่ยนท่าในแผนล่วงหน้ามีผลทุกสัปดาห์ และเปลี่ยนกลับได้', () => {
+    const ids = (s: AppState) => derive(s, TODAY).program?.weeks.flatMap((w) => w.sessions.flatMap((x) => x.blocks.flatMap((k) => (k.type === 'strength' ? k.items.map((i) => i.exerciseId) : [])))) ?? []
+    const from = 'bodyweight-squat'
+    expect(ids(ready)).toContain(from)
+    const s = swapInPlan(ready, from, 'clamshell')
+    expect(ids(s)).not.toContain(from)
+    expect(ids(s)).toContain('clamshell')
+    expect(ids(swapInPlan(s, 'clamshell', from))).toContain(from)
+  })
+})
+
+describe('แก้เซ็ตในบันทึกเก่า', () => {
+  const log = { id: 'a', sessionId: 'w1-d5', week: 1, title: 'ทั้งตัว', startedAt: NOW, minutes: 30, light: false, entries: [{ exerciseId: 'goblet-squat', sets: [{ reps: 10, kg: 80 }, { reps: 9, kg: 8 }] }] }
+  const s: AppState = { ...ready, logs: [log, { ...log, id: 'b' }] }
+  const sets = (x: AppState, id: string) => x.logs.find((l) => l.id === id)?.entries.map((e) => e.sets)
+
+  it('แก้เฉพาะเซ็ตที่เลือกของครั้งที่เลือก', () => {
+    const fixed = editLogSet(s, 'a', 'goblet-squat', 0, { reps: 10, kg: 8 })
+    expect(sets(fixed, 'a')).toEqual([[{ reps: 10, kg: 8 }, { reps: 9, kg: 8 }]])
+    expect(sets(fixed, 'b')).toEqual(sets(s, 'b'))
+  })
+  it('ลบเซ็ตได้ แต่เซ็ตสุดท้ายของครั้งต้องลบทั้งบันทึกแทน', () => {
+    const one = editLogSet(s, 'a', 'goblet-squat', 0, null)
+    expect(sets(one, 'a')).toEqual([[{ reps: 9, kg: 8 }]])
+    expect(lastSetOf(one.logs[0] as AppState['logs'][number])).toBe(true)
+    expect(editLogSet(one, 'a', 'goblet-squat', 0, null)).toEqual(one)
   })
 })

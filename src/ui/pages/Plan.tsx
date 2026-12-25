@@ -2,7 +2,11 @@ import { useState } from 'react'
 import { DAY_NAMES, thaiDate, weekday } from '../../domain/dates'
 import { GOAL_INFO } from '../../domain/goals'
 import { PHASE_NAME, sessionDate, weeklySets } from '../../domain/plan'
-import type { View } from '../../state/derive'
+import { getExercise } from '../../domain/exercises'
+import { swapInPlan } from '../../state/actions'
+import { settle, type View } from '../../state/derive'
+import { update } from '../../state/store'
+import { CalendarButton } from '../Calendar'
 import { Button, Icon, PageTitle, ReasonList } from '../kit'
 import { go } from '../route'
 import { SessionDetail } from '../SessionDetail'
@@ -10,14 +14,19 @@ import { MUSCLE_TEXT } from '../text'
 import { PlanTabs } from './Templates'
 import { WeekBar } from '../WeekBar'
 
-export function Plan({ view }: { view: View & { program: NonNullable<View['program']>; start: string } }) {
+export function Plan({ view }: { view: View & { program: NonNullable<View['program']>; fit: NonNullable<View['fit']>; start: string } }) {
   const { program, start, done, today } = view
   const last = program.weeks.length
   const [n, setN] = useState(Math.min(last, Math.max(1, view.week)))
+  const [swapped, setSwapped] = useState('')
   const week = program.weeks[n - 1]
   if (!week) return null
   const sets = [...weeklySets(week)].sort((a, b) => b[1] - a[1])
   const sessions = week.sessions.toSorted((a, b) => sessionDate(a, start).localeCompare(sessionDate(b, start)))
+  const change = (from: string, to: string) => {
+    update((x) => swapInPlan(settle(x, today), from, to))
+    setSwapped(`ใช้${getExercise(to).name}แทน${getExercise(from).name}ในแผนแล้ว`)
+  }
   return (
     <main className="wrap stack panels">
       <PlanTabs at="plan" />
@@ -54,6 +63,9 @@ export function Plan({ view }: { view: View & { program: NonNullable<View['progr
           </Button>
         </div>
         <WeekBar week={week} done={n <= view.week ? done : new Set()} startDay={weekday(start)} />
+        <p className="soft" role="status">
+          {swapped}
+        </p>
         <ul className="sessions">
           {sessions.map((s) => {
             const on = sessionDate(s, start)
@@ -75,7 +87,7 @@ export function Plan({ view }: { view: View & { program: NonNullable<View['progr
                       </span>
                     )}
                   </summary>
-                  <SessionDetail session={s} />
+                  <SessionDetail session={s} swap={{ fit: view.fit, level: program.level, onPick: change }} />
                 </details>
               </li>
             )
@@ -111,6 +123,7 @@ export function Plan({ view }: { view: View & { program: NonNullable<View['progr
         </section>
       )}
       <div className="actions">
+        <CalendarButton view={view} />
         <Button tone="plain" onClick={() => go('goal')}>
           เปลี่ยนเป้าหมาย
         </Button>

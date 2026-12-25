@@ -146,6 +146,20 @@ export type SessionLog = z.infer<typeof logSchema>
 export const measureSchema = z.object({ id, on: isoDate, metric: z.enum(METRICS), value: z.number().min(0).max(1000) })
 export type Measure = z.infer<typeof measureSchema>
 
+export const SORE_AREAS = ['legs', 'chest', 'back', 'shoulders', 'arms', 'core'] as const
+export type SoreArea = (typeof SORE_AREAS)[number]
+
+/** ปรับการฝึกเฉพาะครั้งเดียว แผนหลักไม่เปลี่ยน */
+export const adaptSchema = z.object({
+  /** มีเวลาแค่กี่นาที */
+  minutes: z.union([z.literal(15), z.literal(20), z.literal(30), z.literal(45), z.literal(60)]).optional(),
+  /** วันนี้ไม่มีอุปกรณ์ */
+  bodyweight: z.literal(true).optional(),
+  /** ส่วนที่ยังปวดเมื่อยจากการฝึก */
+  sore: z.array(z.enum(SORE_AREAS)).max(SORE_AREAS.length).optional(),
+})
+export type Adapt = z.infer<typeof adaptSchema>
+
 export const activeSchema = z.object({
   sessionId: id,
   startedAt: z.iso.datetime(),
@@ -154,6 +168,9 @@ export const activeSchema = z.object({
   entries: z.array(entrySchema).max(30),
   /** ท่าที่เปลี่ยนระหว่างฝึกครั้งนี้ มีผลกับแผนเมื่อจบการฝึก รายการท่าจึงไม่ขยับกลางคัน */
   swaps: z.record(id, id),
+  /** ท่าใน swaps ที่เปลี่ยนเฉพาะครั้งนี้ แผนยังใช้ท่าเดิม */
+  once: z.array(id).max(60).optional(),
+  adapt: adaptSchema.optional(),
   cardioDone: z.number().min(0).max(600).optional(),
   /** เวลาที่บันทึกผลล่าสุด ใช้เป็นเวลาจบเมื่อกลับมาปิดการฝึกทีหลัง */
   touchedAt: z.iso.datetime().optional(),
@@ -179,5 +196,9 @@ export const stateSchema = z.object({
   active: activeSchema.nullable(),
   /** ล็อกแผนไว้จนกว่าจะพบแพทย์ */
   holdSince: isoDate.nullable(),
+  /** การฝึกที่ปรับไว้สำหรับวันเดียว ใช้ได้เฉพาะวันที่ระบุ */
+  tweak: adaptSchema.extend({ sessionId: id, on: isoDate }).optional(),
+  /** น้ำหนักบาร์ที่ใช้คิดแผ่นน้ำหนัก */
+  barKg: z.number().min(1).max(50).optional(),
 })
 export type AppState = z.infer<typeof stateSchema>

@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
+import { adaptSession, isAdapted } from '../domain/adapt'
 import { addDays, daysBetween, logDay } from '../domain/dates'
 import { buildProgram, lightSession, programStart, sessionDate, type Program, type Session } from '../domain/plan'
 import { earnVigorous } from '../domain/progression'
-import type { AppState, Goal, SessionLog, Setup } from '../domain/schema'
+import type { ActiveSession, AppState, Goal, SessionLog, Setup } from '../domain/schema'
 import { screen, type Permit, type Screening } from '../domain/screening'
 import { fitFor, type Fit } from '../domain/select'
 import { finish, hasWork } from './actions'
@@ -57,10 +58,16 @@ export function derive(s: AppState, today: string): View {
 
 export const useView = (s: AppState, today: string) => useMemo(() => derive(s, today), [s, today])
 
+/** การฝึกที่ทำจริงวันนี้ หลังปรับเฉพาะวันและลดเป็นแบบเบาแล้ว */
+export function inPlay(v: Pick<View, 'fit' | 'program'>, s: Session, how: Partial<Pick<ActiveSession, 'light' | 'adapt'>>): Session {
+  const adapted = v.fit && v.program && isAdapted(how.adapt) ? adaptSession(s, how.adapt, v.fit, v.program.level).session : s
+  return how.light ? lightSession(adapted) : adapted
+}
+
 /** การฝึกที่ทำค้างอยู่ ตามแผนปัจจุบัน */
 export function activeSession(v: View, a: AppState['active']): Session | null {
   const found = v.program?.weeks.flatMap((w) => w.sessions).find((x) => x.id === a?.sessionId)
-  return found ? (a?.light ? lightSession(found) : found) : null
+  return found && a ? inPlay(v, found, a) : null
 }
 
 /** ปิดการฝึกที่ค้างอยู่ก่อนแก้ข้อมูลที่เปลี่ยนแผน เซ็ตที่บันทึกไปแล้วต้องไม่หาย */

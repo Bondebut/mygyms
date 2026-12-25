@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { getExercise } from '../../domain/exercises'
 import type { Item } from '../../domain/plan'
 import { clock } from '../describe'
@@ -24,7 +24,7 @@ const beatsOf = (items: Item[]): Beat[] =>
   })
 
 /** ช่วงอบอุ่นร่างกายและยืดเหยียด นับถอยหลังทีละท่า หยุดหรือข้ามได้ตลอด */
-export function Flow({ title, items, onDone, doneLabel }: { title: string; items: Item[]; onDone: () => void; doneLabel: string }) {
+export function Flow({ title, items, onDone, doneLabel, note }: { title: string; items: Item[]; onDone: () => void; doneLabel: string; note?: ReactNode }) {
   const beats = beatsOf(items)
   const ends = beats.map((_, i) => beats.slice(0, i + 1).reduce((sum, b) => sum + b.seconds, 0))
   const total = ends.at(-1) ?? 0
@@ -49,6 +49,7 @@ export function Flow({ title, items, onDone, doneLabel }: { title: string; items
   return (
     <>
       <PageTitle focusKey={title}>{title}</PageTitle>
+      {note}
       <Coach key={beat.id} id={beat.id} name={e.name} />
       <div aria-live="polite">
         <h2 className="move-title">

@@ -1,4 +1,4 @@
-import type { CONDITIONS, FALLS, MEDS, Modality, Profile, SYMPTOMS, URGENT_SIGNS } from '../domain/schema'
+import type { CONDITIONS, FALLS, MEDS, Modality, Profile, SoreArea, SYMPTOMS, URGENT_SIGNS } from '../domain/schema'
 import { healthFacts, type Intensity } from '../domain/screening'
 import type { Equipment, Limitation, Muscle } from '../domain/types'
 
@@ -92,6 +92,8 @@ export const INTENSITY_TEXT: Record<Intensity, { name: string; feel: string; sca
   moderate: { name: 'ปานกลาง', feel: 'พูดเป็นประโยคได้ แต่ร้องเพลงไม่ไหว', scale: 'ความเหนื่อย 5 ถึง 6 จาก 10' },
   vigorous: { name: 'หนัก', feel: 'พูดได้ทีละไม่กี่คำ', scale: 'ความเหนื่อย 7 ถึง 8 จาก 10' },
 }
+
+export const SORE_TEXT: Record<SoreArea, string> = { legs: 'ขาและก้น', chest: 'อก', back: 'หลัง', shoulders: 'ไหล่', arms: 'แขน', core: 'แกนกลาง' }
 
 export const MUSCLE_TEXT: Record<Muscle, string> = {
   quads: 'หน้าขา',

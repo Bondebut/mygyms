@@ -1,20 +1,22 @@
 import { useState } from 'react'
 import { DAY_NAMES, daysBetween, logDay, thaiDate, weekday } from '../../domain/dates'
 import { GOAL_INFO, METRIC_INFO, goalOptions, lossTooFast } from '../../domain/goals'
-import { PHASE_NAME, lightSession, sessionDate, tooSoon, type Session } from '../../domain/plan'
+import { PHASE_NAME, sessionDate, tooSoon, type Session } from '../../domain/plan'
 import { comeback } from '../../domain/progression'
 import type { AppState } from '../../domain/schema'
-import { finish, hasWork } from '../../state/actions'
-import { agenda, tally, type View } from '../../state/derive'
+import { finish, hasWork, tweakFor } from '../../state/actions'
+import { activeSession, agenda, inPlay, tally, type View } from '../../state/derive'
 import { update } from '../../state/store'
+import { AdaptToday } from '../Adapt'
 import { Boards } from '../Cover'
+import { countMoves } from '../describe'
 import { Button, Meter, PageTitle } from '../kit'
 import { go } from '../route'
 import { SessionDetail } from '../SessionDetail'
 import { MUSCLE_TEXT } from '../text'
 import { WeekBar } from '../WeekBar'
 
-type Ready = View & { program: NonNullable<View['program']>; permit: NonNullable<View['permit']>; start: string }
+type Ready = View & { program: NonNullable<View['program']>; permit: NonNullable<View['permit']>; fit: NonNullable<View['fit']>; start: string }
 
 const mainMove = (s: Session) => s.blocks.find((b) => b.type === 'strength' || b.type === 'balance')
 
@@ -69,14 +71,18 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
   }
 
   const back = skipBack ? null : comeback(state.logs, today, week, program.goal.startOn, start)
-  const session = plan.today
+  const planned = plan.today
+  const adapt = planned ? tweakFor(state, planned.id, today) : undefined
+  const session = planned && inPlay(view, planned, adapt ? { adapt } : {})
   const doneToday = session !== null && view.done.has(session.id)
-  const clash = session && !doneToday ? tooSoon(session, recent.flatMap((l) => l.entries.map((e) => e.exerciseId))) : []
-  const missed = current.sessions.filter((s) => !view.done.has(s.id) && sessionDate(s, start) < today)
+  const ready = session !== null && !doneToday && !trainedToday
+  const lately = recent.flatMap((l) => l.entries.map((e) => e.exerciseId))
+  const clash = session && !doneToday ? tooSoon(session, lately) : []
+  const others = current.sessions.filter((s) => !view.done.has(s.id) && s.id !== planned?.id).toSorted((a, b) => sessionDate(a, start).localeCompare(sessionDate(b, start)))
 
-  const title = trainedToday || doneToday ? 'วันนี้ฝึกแล้ว พักให้เต็มที่' : session ? `วันนี้ฝึก${session.title}` : 'วันนี้เป็นวันพัก'
+  const title = trainedToday ? 'วันนี้ฝึกแล้ว พักให้เต็มที่' : doneToday ? 'ฝึกของวันนี้ไปก่อนแล้ว วันนี้พักได้' : session ? `วันนี้ฝึก${session.title}` : 'วันนี้เป็นวันพัก'
   const block = session ? mainMove(session) : undefined
-  const moveCount = session?.blocks.reduce((n, b) => n + (b.type === 'strength' || b.type === 'balance' ? b.items.length : 0), 0) ?? 0
+  const moveCount = session ? countMoves(session) : 0
   const figures = block && block.type !== 'cardio' ? block.items.slice(0, 2).map((i) => i.exerciseId) : []
 
   return (
@@ -94,12 +100,14 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
           )}
           <div className="prompt">
             <WeekBar week={current} done={view.done} now={session?.id ?? null} startDay={weekday(start)} center />
-            {session && !doneToday && !trainedToday && (
+            {planned && ready && (
               <div className="prompt-foot">
                 <ul className="tags" aria-label="การฝึกวันนี้">
                   <li>{session.minutes} นาที</li>
                   {moveCount > 0 && <li>{moveCount} ท่า</li>}
+                  {adapt && <li>ปรับเฉพาะวันนี้</li>}
                 </ul>
+                <AdaptToday session={planned} state={state} view={view} />
                 <Button onClick={() => go('session', session.id)}>เริ่มฝึก</Button>
               </div>
             )}
@@ -155,7 +163,7 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
           </section>
         </div>
 
-        {session && !doneToday && !trainedToday && (
+        {ready && (
           <section className="panel">
             <h2>ในการฝึกครั้งนี้</h2>
             {figures.length > 0 && (
@@ -167,31 +175,53 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
           </section>
         )}
 
-        {missed.length > 0 && !trainedToday && (!session || doneToday) && (
+        {others.length > 0 && !trainedToday && (
           <section className="panel">
-            <h2>ฝึกชดเชยวันนี้ได้</h2>
-            <p>ครั้งที่พลาดไปในสัปดาห์นี้ ไม่จำเป็นต้องทำให้ครบ</p>
-            <ul className="links">
-              {missed.map((s) => {
-                const soon = tooSoon(s, recent.flatMap((l) => l.entries.map((e) => e.exerciseId)))
-                return (
-                  <li key={s.id}>
-                    <span>
-                      {s.title} {s.minutes} นาที
-                      {soon.length > 0 && <span className="soft">เพิ่งฝึกมัดเดิมไป รอพรุ่งนี้ดีกว่า</span>}
-                    </span>
-                    <Button tone="plain" onClick={() => go('session', s.id)} disabled={soon.length > 0} aria-label={`ฝึก${s.title}`}>
-                      ฝึก
-                    </Button>
-                  </li>
-                )
-              })}
-            </ul>
+            {ready ? (
+              <details>
+                <summary>ฝึกครั้งอื่นของสัปดาห์นี้แทน</summary>
+                <Others list={others} lately={lately} view={view} />
+              </details>
+            ) : (
+              <>
+                <h2>ถ้าอยากฝึกวันนี้</h2>
+                <Others list={others} lately={lately} view={view} />
+              </>
+            )}
           </section>
         )}
-
       </div>
     </main>
+  )
+}
+
+/** ครั้งที่ยังไม่ได้ทำของสัปดาห์นี้ ทำก่อนหรือทำทีหลังวันในแผนก็ได้ ถ้ากล้ามเนื้อพักพอแล้ว */
+function Others({ list, lately, view }: { list: Session[]; lately: string[]; view: Ready }) {
+  const { start, today } = view
+  return (
+    <>
+      <p className="soft">เลือกครั้งที่ยังไม่ได้ทำมาฝึกวันนี้ได้ ครั้งที่พลาดไปไม่จำเป็นต้องทำให้ครบ</p>
+      <ul className="links">
+        {list.map((s) => {
+          const soon = tooSoon(s, lately)
+          const on = sessionDate(s, start)
+          return (
+            <li key={s.id}>
+              <span>
+                <span className="move-name">{s.title}</span>
+                <span className="soft">
+                  {on < today ? 'พลาดเมื่อ' : 'ในแผนคือ'}วัน{DAY_NAMES[s.weekday]} ราว {s.minutes} นาที
+                </span>
+                {soon.length > 0 && <span className="soft">เพิ่งฝึก{soon.map((m) => MUSCLE_TEXT[m]).join(' ')}ไป รอพรุ่งนี้ดีกว่า</span>}
+              </span>
+              <Button tone="plain" onClick={() => go('session', s.id)} disabled={soon.length > 0} aria-label={`ฝึก ${s.title} ของวัน${DAY_NAMES[s.weekday]}`}>
+                ฝึก
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
+    </>
   )
 }
 
@@ -243,7 +273,7 @@ const RESUME_HOURS = 4
 
 function Resume({ state, view }: { state: AppState; view: Ready }) {
   const a = state.active
-  const session = view.program.weeks.flatMap((w) => w.sessions).find((s) => s.id === a?.sessionId)
+  const session = activeSession(view, a)
   const [now] = useState(() => Date.now())
   if (!a) return null
   // ข้ามเที่ยงคืนไม่เป็นไร แต่ทิ้งไว้หลายชั่วโมงแล้วความพร้อมที่ตอบไว้ใช้ไม่ได้
@@ -258,7 +288,7 @@ function Resume({ state, view }: { state: AppState; view: Ready }) {
       <div className="actions column">
         {session && !old && <Button onClick={() => go('session', session.id)}>ฝึกต่อ</Button>}
         {session && hasWork(a) && (
-          <Button tone="plain" onClick={() => update((s) => finish(s, a.light ? lightSession(session) : session, { now: new Date().toISOString(), today: view.today, stopped: 'time', late: true }))}>
+          <Button tone="plain" onClick={() => update((s) => finish(s, session, { now: new Date().toISOString(), today: view.today, stopped: 'time', late: true }))}>
             บันทึกเท่าที่ทำไปแล้ว
           </Button>
         )}

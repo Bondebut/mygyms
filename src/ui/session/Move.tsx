@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
+import { thaiDate } from '../../domain/dates'
 import { getExercise } from '../../domain/exercises'
 import type { Item } from '../../domain/plan'
-import { advise, PAIN_OK, PAIN_STOP } from '../../domain/progression'
+import { advise, historyOf, PAIN_OK, PAIN_STOP } from '../../domain/progression'
+import { BAR_CHOICES, isBarbell, platesFor, rampSets } from '../../domain/ramp'
 import type { Entry, SessionLog } from '../../domain/schema'
-import { alternatives, bandOnly, type Fit } from '../../domain/select'
-import type { Level } from '../../domain/types'
-import { patchEntry, swapInSession } from '../../state/actions'
+import { bandOnly, type Fit } from '../../domain/select'
+import type { Exercise, Level } from '../../domain/types'
+import { changeSet, patchEntry, swapInSession } from '../../state/actions'
 import { update } from '../../state/store'
-import { amountText, clock, setText } from '../describe'
+import { amountText, clock, setText, setsText } from '../describe'
 import { Coach } from '../figure/Coach'
-import { FigureStill } from '../figure/Figure'
 import { Alert, Button, Dialog, Meter, PageTitle, RadioGroup, SafeButton, Stepper } from '../kit'
 import { HowTo } from '../SessionDetail'
+import { SetEditor } from '../SetEditor'
+import { Swap } from '../Swap'
 import { allowSound, buzz, useClock } from '../useClock'
 
 interface Props {
@@ -25,26 +28,50 @@ interface Props {
   taken: readonly string[]
   today: string
   light: boolean
+  /** ยังไม่ได้ฝึกกล้ามเนื้อมัดนี้ในครั้งนี้ */
+  fresh: boolean
+  barKg: number
+  /** ปรับการฝึกเฉพาะวันไว้ การเปลี่ยนท่าจึงไม่มีผลกับแผน */
+  todayOnly: boolean
   onDone: () => void
   onStopPain: () => void
 }
 
 type Pain = '0' | '2' | '4' | '7'
 
-export function Move({ item, plannedId, entry, logs, fit, level, taken, today, light, onDone, onStopPain }: Props) {
+/** น้ำหนักที่ให้ใส่หมายถึงอะไร แต่ละอุปกรณ์นับไม่เหมือนกัน */
+function weightHint(e: Exercise, fit: Fit): string | undefined {
+  const gear = new Set(e.gear.filter((g) => g.every((x) => fit.equipment.has(x))).flat())
+  if (isBarbell(e)) return 'รวมน้ำหนักบาร์แล้ว'
+  if (gear.has('dumbbell') || gear.has('kettlebell') || gear.has('household')) return 'น้ำหนักของอันเดียว ถือสองข้างก็ไม่ต้องรวมกัน'
+  return gear.has('machine') ? 'ตามตัวเลขบนเครื่อง' : undefined
+}
+
+export function Move({ item, plannedId, entry, logs, fit, level, taken, today, light, fresh, barKg, todayOnly, onDone, onStopPain }: Props) {
   const e = getExercise(item.exerciseId)
+  const [past] = historyOf(e.id, logs)
+  const barbell = isBarbell(e)
   const advice = advise({ item, logs, fit, today, light })
   const lead = 'kg' in advice ? advice.kg : undefined
   const sets = entry?.sets ?? []
   const lastSet = sets.at(-1)
-  const [kg, setKg] = useState(lastSet?.kg ?? lead ?? 0)
-  const [reps, setReps] = useState(lastSet?.reps ?? item.reps?.[0] ?? 0)
+  const [kg, setKg] = useState(lastSet?.kg ?? lead ?? (barbell ? barKg : 0))
+  const [reps, setReps] = useState(() => {
+    if (lastSet?.reps !== undefined || !item.reps) return lastSet?.reps ?? 0
+    const [lo, hi] = item.reps
+    // น้ำหนักเท่าเดิมให้เริ่มจากจำนวนที่เคยทำได้ น้ำหนักใหม่เริ่มจากจำนวนต่ำสุดของช่วง
+    return advice.kind === 'keep' ? Math.min(hi, Math.max(lo, past?.e.sets[0]?.reps ?? lo)) : lo
+  })
   const [counted, setCounted] = useState<number | null>(null)
   const [resting, setResting] = useState(false)
   const [swapping, setSwapping] = useState(false)
+  const [scope, setScope] = useState<'today' | 'plan'>('today')
+  const [editing, setEditing] = useState<number | null>(null)
   const full = sets.length >= item.sets
   const pain = entry?.pain ?? 0
   const weighted = e.loadable === true && !bandOnly(e, fit)
+  const ramp = fresh && weighted && sets.length === 0 ? rampSets(kg, e, barKg) : []
+  const open = editing === null ? undefined : sets[editing]
   const status = useRef<HTMLParagraphElement>(null)
 
   // ปุ่มที่เพิ่งกดหายไปเมื่อเซ็ตเปลี่ยน จึงพาโฟกัสมาที่บรรทัดบอกว่าถึงเซ็ตไหน
@@ -59,7 +86,7 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
   const target: [number, number] = item.reps ?? [item.seconds ?? 0, item.seconds ?? 0]
   const record = (set: Entry['sets'][number]) => {
     allowSound()
-    update((s) => patchEntry(s, item.exerciseId, (x) => ({ ...x, target, planned: item.sets, sets: [...x.sets, set] })))
+    update((s) => patchEntry(s, item.exerciseId, (x) => ({ ...x, target, planned: item.full ?? item.sets, sets: [...x.sets, set] })))
     setCounted(null)
     if (sets.length + 1 < item.sets && item.rest > 0) setResting(true)
   }
@@ -67,9 +94,14 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
     setResting(false)
     update((s) => patchEntry(s, item.exerciseId, (x) => ({ ...x, sets: x.sets.slice(0, -1) })))
   }
-  const swapTo = (id: string) => {
-    update((s) => swapInSession(s, plannedId, id))
+  const swapTo = (id: string, once = todayOnly) => {
+    update((s) => swapInSession(s, plannedId, id, once))
     setSwapping(false)
+  }
+  const change = (set: Entry['sets'][number] | null) => {
+    if (editing === null) return
+    update((s) => patchEntry(s, item.exerciseId, (x) => changeSet(x, editing, set)))
+    setEditing(null)
   }
   const to = 'to' in advice ? advice.to : undefined
 
@@ -105,6 +137,11 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
 
       {sets.length === 0 && (
         <div className="note">
+          {past && (
+            <p>
+              <strong>{setsText(past.e.sets)}</strong> เมื่อ {thaiDate(past.on)}
+            </p>
+          )}
           <p>{advice.text}</p>
           {to && !taken.includes(to) && (
             <Button tone="plain" onClick={() => swapTo(to)}>
@@ -123,7 +160,9 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
         <ol className="sets" aria-label="เซ็ตที่บันทึกแล้ว">
           {sets.map((s, i) => (
             <li key={i}>
-              เซ็ต {i + 1}: {setText(s)}
+              <button type="button" onClick={() => setEditing(i)} aria-label={`แก้เซ็ต ${i + 1}: ${setText(s)}`}>
+                เซ็ต {i + 1}: {setText(s)}
+              </button>
             </li>
           ))}
         </ol>
@@ -133,7 +172,22 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
 
       {!full && !resting && (
         <section className="log">
-          {weighted && <Stepper label="น้ำหนัก" unit="กก." value={kg} onChange={setKg} step={kg >= 20 ? 2.5 : kg >= 10 ? 1 : 0.5} max={500} />}
+          {weighted && <Stepper label="น้ำหนัก" unit="กก." hint={weightHint(e, fit)} value={kg} onChange={setKg} step={kg >= 20 ? 2.5 : kg >= 10 ? 1 : 0.5} max={500} />}
+          {weighted && barbell && <Plates kg={kg} bar={barKg} />}
+          {ramp.length > 0 && (
+            <div className="note">
+              <p>
+                <strong>อุ่นเครื่องท่านี้ก่อน</strong> พักแค่พอหายเหนื่อย และไม่ต้องบันทึก
+              </p>
+              <ol className="ramp">
+                {ramp.map((r) => (
+                  <li key={r.kg}>
+                    {r.kg} กก. {r.reps} ครั้ง
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
           {item.reps ? (
             <>
               {counted !== null && (
@@ -211,7 +265,21 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
             กลับไปใช้{getExercise(plannedId).name}
           </Button>
         )}
-        <Swap id={item.exerciseId} fit={fit} level={level} taken={taken} onPick={swapTo} />
+        {todayOnly ? (
+          <p className="soft">วันนี้ปรับเป็นแบบไม่ใช้อุปกรณ์ ท่าที่เปลี่ยนจึงใช้แค่ครั้งนี้</p>
+        ) : (
+          <RadioGroup
+            legend="ใช้ท่าใหม่เมื่อไร"
+            columns
+            options={[
+              { value: 'today', label: 'แค่ครั้งนี้' },
+              { value: 'plan', label: 'ทั้งแผน' },
+            ]}
+            value={scope}
+            onChange={setScope}
+          />
+        )}
+        <Swap id={item.exerciseId} fit={fit} level={level} taken={taken} onPick={(id) => swapTo(id, todayOnly || scope === 'today')} />
         <Button
           tone="plain"
           onClick={() => {
@@ -226,26 +294,34 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
           ปิด
         </Button>
       </Dialog>
+
+      <Dialog open={open !== undefined} onClose={() => setEditing(null)} title={`แก้เซ็ตที่ ${(editing ?? 0) + 1}`}>
+        {open && <SetEditor key={editing} set={open} weighted={weighted} perSide={e.perSide === true} onSave={change} onDelete={() => change(null)} onClose={() => setEditing(null)} />}
+      </Dialog>
     </>
   )
 }
 
-function Swap({ id, fit, level, taken, onPick }: { id: string; fit: Fit; level: Level; taken: readonly string[]; onPick: (id: string) => void }) {
-  const current = getExercise(id)
-  const max = Math.max(level, current.level) as Level
-  const list = alternatives(id, fit, max).filter((x) => !taken.includes(x.id))
-  if (!list.length) return <p>ไม่มีท่าอื่นที่เหมาะกับอุปกรณ์และสุขภาพของคุณ ข้ามท่านี้ได้เลย</p>
+/** ใส่แผ่นข้างละเท่าไร บาร์แต่ละที่หนักไม่เท่ากันจึงให้เลือกเอง */
+function Plates({ kg, bar }: { kg: number; bar: number }) {
+  const r = platesFor(kg, bar)
   return (
-    <ul className="moves">
-      {list.slice(0, 8).map((x) => (
-        <li key={x.id}>
-          <button type="button" className="move" onClick={() => onPick(x.id)}>
-            <FigureStill id={x.id} />
-            <span className="move-name">{x.name}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="plates">
+      <p>
+        {r === null ? 'เบากว่าบาร์เปล่า เปลี่ยนไปใช้บาร์ที่เบากว่านี้' : r.side.length === 0 ? 'บาร์เปล่า ไม่ต้องใส่แผ่น' : `ใส่แผ่นข้างละ ${r.side.join(' + ')} กก.`}
+        {r !== null && Math.abs(r.total - kg) > 0.01 && ` รวมได้ ${r.total} กก.`}
+      </p>
+      <label>
+        บาร์หนัก
+        <select value={bar} onChange={(e) => update((s) => ({ ...s, barKg: Number(e.target.value) }))}>
+          {BAR_CHOICES.map((b) => (
+            <option key={b} value={b}>
+              {b} กก.
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   )
 }
 

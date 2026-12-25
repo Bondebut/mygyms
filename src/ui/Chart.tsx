@@ -145,11 +145,12 @@ export function LineChart({ title, points, unit, target, endOn }: { title: strin
 export interface Bar {
   label: string
   value: number
-  extra: number
+  extra?: number
 }
 
-/** แท่งรายสัปดาห์ ส่วนทึบนับเข้าเป้า ส่วนโปร่งคือระดับเบาที่ไม่นับ */
-export function BarChart({ title, bars, target, unit, legend }: { title: string; bars: Bar[]; target: number; unit: string; legend: [string, string] }) {
+/** แท่งรายสัปดาห์ ส่วนทึบนับเข้าเป้า ส่วนโปร่งคือส่วนที่ไม่นับ มีเมื่อส่ง legend มา */
+export function BarChart({ title, bars: list, target, unit, legend }: { title: string; bars: Bar[]; target: number; unit: string; legend?: [string, string] }) {
+  const bars = list.map((b) => ({ ...b, extra: b.extra ?? 0 }))
   const [hover, setHover] = useState<number | null>(null)
   const id = useId()
   const top = Math.max(target * 1.15, ...bars.map((b) => b.value + b.extra))
@@ -171,14 +172,16 @@ export function BarChart({ title, bars, target, unit, legend }: { title: string;
       <figcaption id={id}>
         {title} <span className="soft">({unit})</span>
       </figcaption>
-      <ul className="legend">
-        <li>
-          <span className="key solid" /> {legend[0]}
-        </li>
-        <li>
-          <span className="key open" /> {legend[1]}
-        </li>
-      </ul>
+      {legend && (
+        <ul className="legend">
+          <li>
+            <span className="key solid" /> {legend[0]}
+          </li>
+          <li>
+            <span className="key open" /> {legend[1]}
+          </li>
+        </ul>
+      )}
       <div className="plot">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} สัปดาห์ล่าสุด ${bars.at(-1)?.value ?? 0} ${unit} เป้าหมาย ${target} ${unit}`} onPointerMove={move} onPointerDown={move} onPointerLeave={leave(() => setHover(null))}>
           {ys.map((v) => (
@@ -219,7 +222,7 @@ export function BarChart({ title, bars, target, unit, legend }: { title: string;
           </Tip>
         )}
       </div>
-      <DataTable head={['สัปดาห์ที่เริ่ม', legend[0], legend[1]]} rows={bars.toReversed().map((b) => [b.label, String(b.value), String(b.extra)])} />
+      <DataTable head={['สัปดาห์ที่เริ่ม', ...(legend ?? [unit])]} rows={bars.toReversed().map((b) => [b.label, String(b.value), ...(legend ? [String(b.extra)] : [])])} />
     </figure>
   )
 }

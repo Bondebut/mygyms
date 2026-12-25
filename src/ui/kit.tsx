@@ -207,7 +207,7 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
 }
 
 /** ปรับด้วยปุ่มหรือพิมพ์ตัวเลขเองก็ได้ */
-export function Stepper({ label, value, onChange, step = 1, min = 0, max = 999, unit }: { label: string; value: number; onChange: (n: number) => void; step?: number; min?: number; max?: number; unit?: string }) {
+export function Stepper({ label, value, onChange, step = 1, min = 0, max = 999, unit, hint }: { label: string; value: number; onChange: (n: number) => void; step?: number; min?: number; max?: number; unit?: string; hint?: string | undefined }) {
   const [text, setText] = useState<string | null>(null)
   const id = useId()
   const set = (n: number) => {
@@ -220,6 +220,11 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = 999, 
         {label}
         {unit && ` (${unit})`}
       </label>
+      {hint && (
+        <p id={`${id}-h`} className="hint">
+          {hint}
+        </p>
+      )}
       <div className="stepper-row">
         <button type="button" onClick={() => set(value - step)} disabled={value <= min} aria-label={`ลด${label}`}>
           <span aria-hidden="true">−</span>
@@ -229,6 +234,7 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = 999, 
           inputMode="decimal"
           autoComplete="off"
           maxLength={5}
+          aria-describedby={hint ? `${id}-h` : undefined}
           value={text ?? String(value)}
           onChange={(e) => {
             setText(e.target.value)

@@ -12,11 +12,13 @@ export const currentBackup = () => backupText(getState(), new Date().toISOString
 /** หน้าทดลองแบบไฟล์เดียวเปิดในกรอบที่ห้ามดาวน์โหลด จึงมีแค่ปุ่มคัดลอก */
 export const canDownload = !__SINGLE_FILE__
 
-export function downloadBackup(today: string): void {
-  const url = URL.createObjectURL(new Blob([currentBackup()], { type: 'application/json' }))
+export const downloadBackup = (today: string): void => download(`mygyms-${today}.json`, currentBackup(), 'application/json')
+
+export function download(name: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `mygyms-${today}.json`
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
