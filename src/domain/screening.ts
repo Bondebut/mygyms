@@ -1,0 +1,224 @@
+import { ageOn, bmi, isRegular } from './assessment'
+import { daysBetween } from './dates'
+import type { Clearance, Profile } from './schema'
+import type { SourceId } from './sources'
+import type { Trait } from './types'
+
+/**
+ * คัดกรองก่อนออกกำลังกาย
+ *
+ * ใช้โครงของ ACSM ปี 2015: ออกกำลังกายสม่ำเสมออยู่หรือไม่ มีโรคหัวใจ เบาหวาน หรือโรคไตหรือไม่
+ * มีอาการเตือนหรือไม่ แล้วเพิ่มด่านความดัน ชีพจร การตั้งครรภ์ และอายุ
+ * คำถามเขียนขึ้นใหม่ ไม่ได้คัดลอก PAR-Q+ ซึ่งห้ามดัดแปลง
+ */
+
+export type Intensity = 'light' | 'moderate' | 'vigorous'
+const RANK: Record<Intensity, number> = { light: 0, moderate: 1, vigorous: 2 }
+export const lower = (a: Intensity, b: Intensity): Intensity => (RANK[a] <= RANK[b] ? a : b)
+export const within = (i: Intensity, cap: Intensity) => RANK[i] <= RANK[cap]
+
+export interface Reason {
+  id: string
+  text: string
+  source?: SourceId
+}
+
+export interface Permit {
+  status: 'ok'
+  ceiling: Intensity
+  /** สัปดาห์แรกที่ใช้ความหนักระดับหนักได้ null คือไม่ใช้เลย */
+  vigorousFromWeek: number | null
+  /** สลับหนักเบาได้ เมื่อถึงสัปดาห์ที่อนุญาต */
+  intervalsOk: boolean
+  banned: ReadonlySet<Trait>
+  /** ต้องมีช่วงฝึกทรงตัวทุกครั้งที่ฝึก */
+  needsBalance: boolean
+  /** แสดงช่วงชีพจรเป้าหมายได้ */
+  heartRateOk: boolean
+  selfTestOk: boolean
+  /** ตั้งเป้าหรือบันทึกน้ำหนักตัวได้ */
+  weightTalkOk: boolean
+  pregnant: boolean
+  maternity: boolean
+  checksGlucose: boolean
+  regular: boolean
+  age: number
+  notes: Reason[]
+}
+
+export type Screening =
+  /** ต้องไปโรงพยาบาลหรือโทร 1669 */
+  | { status: 'emergency'; reasons: Reason[] }
+  /** ห้ามออกกำลังกายจนกว่าค่าที่วัดจะลดลง ใบอนุญาตจากแพทย์ก็ปลดไม่ได้ */
+  | { status: 'blocked'; reasons: Reason[] }
+  /** ต้องให้แพทย์ประเมินก่อน */
+  | { status: 'clearance'; reasons: Reason[] }
+  /** คำตอบเก่าเกิน 12 เดือน */
+  | { status: 'expired'; reasons: Reason[] }
+  | Permit
+
+export interface ScreeningInput {
+  profile: Pick<Profile, 'body' | 'health' | 'fitness'>
+  clearance: Clearance | null
+  holdSince: string | null
+  today: string
+}
+
+export const VALID_DAYS = 365
+
+export function clearanceValid(c: Clearance | null, today: string, holdSince: string | null): boolean {
+  if (!c) return false
+  const age = daysBetween(c.on, today)
+  return age >= 0 && age <= VALID_DAYS && (holdSince === null || c.on >= holdSince)
+}
+
+export function screen({ profile, clearance, holdSince, today }: ScreeningInput): Screening {
+  const { body, health, fitness } = profile
+  const has = (c: (typeof health.conditions)[number]) => health.conditions.includes(c)
+
+  if (health.urgent.length > 0) {
+    return {
+      status: 'emergency',
+      reasons: health.urgent.map((u) => ({
+        chestNow: { id: 'chestNow', text: 'กำลังเจ็บแน่นหน้าอกหรือหายใจไม่ทันอยู่ตอนนี้', source: 'niems' as const },
+        stroke: { id: 'stroke', text: 'หน้าเบี้ยว แขนขาอ่อนแรงข้างเดียว หรือพูดไม่ชัดที่เพิ่งเกิด', source: 'niems' as const },
+        cauda: { id: 'cauda', text: 'ชารอบก้นหรือขาหนีบ กลั้นปัสสาวะหรืออุจจาระไม่ได้ หรือขาอ่อนแรงขึ้นใหม่', source: 'backpain' as const },
+      })[u]),
+    }
+  }
+
+  const blocked: Reason[] = []
+  const { bp, restingHr } = body
+  if (bp && (bp.sys >= 180 || bp.dia >= 110)) {
+    blocked.push({ id: 'bp180', text: `ความดัน ${bp.sys}/${bp.dia} สูงเกินกว่าจะออกกำลังกายได้ นั่งพัก 5 นาทีแล้ววัดใหม่ ถ้ายังสูงให้พบแพทย์วันนี้`, source: 'bp' })
+  }
+  if (restingHr !== undefined && restingHr > 120) {
+    blocked.push({ id: 'hr120', text: `ชีพจรขณะพัก ${restingHr} ครั้งต่อนาทีเร็วเกินกว่าจะออกกำลังกายได้ ให้พบแพทย์โดยเร็ว`, source: 'cardiacRehab' })
+  }
+  if (blocked.length) return { status: 'blocked', reasons: blocked }
+
+  if (daysBetween(health.answeredOn, today) > VALID_DAYS) {
+    return { status: 'expired', reasons: [{ id: 'expired', text: 'คำตอบเรื่องสุขภาพเก่าเกิน 12 เดือนแล้ว ตอบใหม่ก่อนฝึกต่อ', source: 'acsmScreen' }] }
+  }
+
+  const age = ageOn(body, today)
+  const regular = isRegular(fitness)
+  const cleared = clearanceValid(clearance, today, holdSince)
+  const knownDisease = has('heart') || has('diabetes') || has('kidney') || has('unsure')
+  const pregnant = health.maternity === 'pregnant'
+  const maternity = health.maternity !== 'none'
+  const bpHigh = bp !== undefined && (bp.sys >= 160 || bp.dia >= 100)
+  const bpRaised = bp !== undefined && (bp.sys >= 140 || bp.dia >= 90)
+
+  const need: Reason[] = []
+  if (holdSince) need.push({ id: 'hold', text: 'มีอาการเตือนก่อนหรือระหว่างฝึกครั้งก่อน ต้องให้แพทย์ประเมินก่อนกลับมาฝึก', source: 'acsmScreen' })
+  if (health.symptoms.length) need.push({ id: 'symptoms', text: 'มีอาการที่ควรให้แพทย์ดูก่อนเริ่มออกกำลังกาย', source: 'acsmScreen' })
+  if (knownDisease && !regular) {
+    need.push({
+      id: 'disease',
+      text: has('unsure') && !has('heart') && !has('diabetes') && !has('kidney')
+        ? 'ยังไม่แน่ใจว่ามีโรคหัวใจ เบาหวาน หรือโรคไตหรือไม่ และยังไม่ได้ออกกำลังกายสม่ำเสมอ'
+        : 'มีโรคหัวใจ เบาหวาน หรือโรคไต และยังไม่ได้ออกกำลังกายสม่ำเสมอ',
+      source: 'acsmScreen',
+    })
+  }
+  if (pregnant) need.push({ id: 'pregnant', text: 'กำลังตั้งครรภ์ แพทย์ต้องดูก่อนว่าไม่มีข้อห้าม', source: 'pregnancy' })
+  if (health.maternity === 'postpartum') need.push({ id: 'postpartum', text: 'คลอดมาไม่เกิน 1 ปี ต้องแน่ใจว่าแผลหายและไม่มีข้อห้าม', source: 'postpartum' })
+  if (has('surgery')) need.push({ id: 'surgery', text: 'ผ่าตัดหรือกระดูกหักภายใน 3 เดือนที่ผ่านมา' })
+  if (has('fracture')) need.push({ id: 'fracture', text: 'เคยกระดูกหักจากแรงเบาๆ หรือกระดูกสันหลังยุบ', source: 'osteoporosis' })
+  if (has('otherLimit')) need.push({ id: 'otherLimit', text: 'แพทย์เคยบอกให้จำกัดการออกกำลังกาย' })
+  if (bpHigh) need.push({ id: 'bp160', text: `ความดัน ${bp.sys}/${bp.dia} สูง ควรให้แพทย์ปรับการรักษาก่อน`, source: 'bp' })
+  if (restingHr !== undefined && restingHr > 100) {
+    need.push({ id: 'hr100', text: `ชีพจรขณะพัก ${restingHr} ครั้งต่อนาที ถ้านั่งพักแล้ววัดใหม่ยังเกิน 100 ให้พบแพทย์`, source: 'cardiacRehab' })
+  }
+  if (need.length && !cleared) return { status: 'clearance', reasons: need }
+
+  // ───────── ผ่านด่านแล้ว กำหนดเพดานความหนักและท่าที่ห้าม ─────────
+  const notes: Reason[] = []
+  const banned = new Set<Trait>()
+  const ban = (...t: Trait[]) => t.forEach((x) => banned.add(x))
+  let ceiling: Intensity = 'vigorous'
+  const clearedVigorous = cleared && clearance?.upTo === 'vigorous'
+
+  if (cleared && clearance) ceiling = lower(ceiling, clearance.upTo)
+  if (need.length) ceiling = lower(ceiling, 'moderate')
+
+  if (knownDisease && !clearedVigorous) {
+    ceiling = lower(ceiling, 'moderate')
+    if (need.length === 0) {
+      notes.push({ id: 'disease-active', text: 'มีโรคประจำตัวแต่ฝึกสม่ำเสมออยู่แล้ว จึงฝึกระดับเบาถึงปานกลางต่อได้ ถ้าไม่ได้พบแพทย์เกิน 12 เดือน ควรนัดตรวจ', source: 'acsmScreen' })
+    }
+  }
+  if (has('heart')) ban('heavy', 'static-hold', 'impact')
+  if (has('diabetes')) notes.push({ id: 'diabetes', text: 'ใส่รองเท้าที่พอดีและตรวจเท้าหลังฝึก ถ้ามีเบาหวานขึ้นตาให้ถามแพทย์เรื่องการยกน้ำหนักก่อน', source: 'diabetes' })
+  if (has('hypertension') || bpRaised) {
+    ban('inverted')
+    if (!clearedVigorous) {
+      ban('heavy')
+      ceiling = lower(ceiling, 'moderate')
+    }
+    notes.push({ id: 'bp-breath', text: 'หายใจออกทุกครั้งที่ออกแรง ห้ามกลั้นหายใจเบ่ง และวัดความดันสม่ำเสมอ', source: 'bpTraining' })
+  }
+  if (has('lung')) {
+    if (!regular) ceiling = lower(ceiling, 'moderate')
+    notes.push({ id: 'lung', text: 'วางยาพ่นไว้ใกล้ตัวทุกครั้ง และย้ายเข้าในอาคารเมื่อฝุ่นสูง', source: 'pm25' })
+  }
+  if (has('osteoporosis') || has('fracture')) {
+    ban('spinal-flexion', 'heavy', 'unsteady')
+    if (has('fracture')) ban('impact')
+    notes.push({ id: 'bone', text: 'แผนไม่มีท่าก้มงอหลังหรือบิดตัวแบบมีน้ำหนัก และมีช่วงฝึกทรงตัว', source: 'osteoporosis' })
+  }
+  if (pregnant) {
+    ban('supine', 'prone', 'impact', 'unsteady', 'heavy', 'static-hold', 'inverted')
+    notes.push({ id: 'pregnant-ok', text: 'แผนไม่มีท่านอนหงาย ท่านอนคว่ำ แรงกระแทก หรือยกหนัก และเหนื่อยไม่เกินระดับที่ยังพูดเป็นประโยคได้', source: 'pregnancy' })
+  }
+  if (health.maternity === 'postpartum') {
+    ban('impact', 'heavy', 'static-hold')
+    notes.push({ id: 'postpartum-ok', text: 'เริ่มเบาแล้วค่อยเพิ่ม และฝึกอุ้งเชิงกรานทุกวันตามที่ผู้ดูแลแนะนำ', source: 'postpartum' })
+  }
+
+  const fallRisk = health.falls.length > 0
+  if (age >= 65) {
+    if (fitness.strength !== 'regular') ban('heavy')
+    if (!regular) ban('impact')
+    notes.push({ id: 'age65', text: 'ทุกครั้งที่ฝึกมีช่วงฝึกทรงตัว เพื่อลดโอกาสหกล้ม', source: 'who' })
+  }
+  if (fallRisk) {
+    ban('unsteady', 'impact', 'inverted', 'heavy')
+    ceiling = lower(ceiling, 'moderate')
+    notes.push({ id: 'falls', text: 'เสี่ยงหกล้ม แผนใช้เฉพาะท่าที่มีที่จับ และควรให้นักกายภาพประเมินการทรงตัว', source: 'falls' })
+  }
+  if (!health.floorOk) ban('floor')
+
+  const v = bmi(body)
+  if (v >= 30) {
+    ban('impact')
+    notes.push({ id: 'bmi30', text: 'ใช้คาร์ดิโอแรงกระแทกต่ำก่อน เพื่อถนอมเข่าและข้อเท้า' })
+  }
+  if (age > 45 && !regular) {
+    ceiling = lower(ceiling, 'moderate')
+    notes.push({ id: 'age45', text: 'อายุเกิน 45 และยังไม่ชินกับการฝึกหนัก แผนจึงอยู่ที่ระดับปานกลาง ถ้าอยากฝึกหนักควรปรึกษาผู้เชี่ยวชาญก่อน', source: 'parq' })
+  }
+  if (!regular && need.length === 0 && ceiling !== 'light') {
+    notes.push({ id: 'ramp', text: 'เริ่มที่ระดับเบาถึงปานกลาง แล้วค่อยเพิ่มทีละน้อย', source: 'acsmScreen' })
+  }
+
+  return {
+    status: 'ok',
+    ceiling,
+    // ให้คนที่ยังไม่ฝึกสม่ำเสมอผ่านช่วงปานกลาง 6 สัปดาห์ก่อน เป็นค่าที่แอปเลือกเผื่อไว้
+    vigorousFromWeek: ceiling === 'vigorous' ? (regular ? 1 : 7) : null,
+    intervalsOk: ceiling === 'vigorous' && v < 25,
+    banned,
+    needsBalance: age >= 65 || fallRisk || has('osteoporosis') || has('fracture'),
+    heartRateOk: !health.meds.includes('heartRate') && !pregnant,
+    selfTestOk: !bpHigh && !pregnant && need.length === 0,
+    weightTalkOk: !has('eatingDisorder'),
+    pregnant,
+    maternity,
+    checksGlucose: health.meds.includes('glucoseLowering'),
+    regular,
+    age,
+    notes,
+  }
+}

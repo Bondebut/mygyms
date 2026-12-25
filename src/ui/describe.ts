@@ -1,0 +1,33 @@
+import { getExercise } from '../domain/exercises'
+import type { CardioPlan, Item } from '../domain/plan'
+import type { Entry } from '../domain/schema'
+import { INTENSITY_TEXT, MODALITY_TEXT } from './text'
+
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function amountText(i: Item): string {
+  const side = getExercise(i.exerciseId).perSide ? ' ต่อข้าง' : ''
+  if (i.reps) return `${i.reps[0]} ถึง ${i.reps[1]} ครั้ง${side}`
+  const sec = i.seconds ?? 0
+  return `${sec >= 90 ? `${clock(sec)} นาที` : `${sec} วินาที`}${side}`
+}
+export const itemText = (i: Item) => (i.sets > 1 ? `${i.sets} เซ็ต เซ็ตละ ${amountText(i)}` : amountText(i))
+
+export function cardioText(c: CardioPlan): string {
+  const name = c.modality === 'jog' && c.rounds ? 'เดินสลับวิ่งเหยาะ' : MODALITY_TEXT[c.modality]
+  return `${name} ${c.minutes} นาที`
+}
+export function cardioDetail(c: CardioPlan): string {
+  const { feel } = INTENSITY_TEXT[c.intensity]
+  if (!c.rounds) return `ระดับ${INTENSITY_TEXT[c.intensity].name} ${feel}`
+  const { count, hard, easy } = c.rounds
+  return c.kind === 'walkjog' ? `เดิน ${easy} นาที สลับวิ่ง ${hard} นาที ทำ ${count} รอบ` : `เบา ${easy} นาที สลับหนัก ${hard} นาที ทำ ${count} รอบ`
+}
+
+export function setText(s: Entry['sets'][number]): string {
+  const amount = s.sec !== undefined ? `${s.sec} วินาที` : `${s.reps ?? 0} ครั้ง`
+  return s.kg ? `${amount} ที่ ${s.kg} กก.` : amount
+}

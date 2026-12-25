@@ -1,0 +1,243 @@
+import { useState } from 'react'
+import { DAY_NAMES, daysBetween, thaiDate, weekday } from '../../domain/dates'
+import { GOAL_INFO, METRIC_INFO, goalOptions, lossTooFast } from '../../domain/goals'
+import { PHASE_NAME, lightSession, sessionDate, tooSoon, type Session } from '../../domain/plan'
+import { comeback } from '../../domain/progression'
+import type { AppState } from '../../domain/schema'
+import { finish, hasWork } from '../../state/actions'
+import { agenda, logDay, type View } from '../../state/derive'
+import { update } from '../../state/store'
+import { FigureStill } from '../figure/Figure'
+import { Button, Meter, PageTitle } from '../kit'
+import { go } from '../route'
+import { SessionDetail } from '../SessionDetail'
+import { MUSCLE_TEXT } from '../text'
+import { WeekBar } from '../WeekBar'
+
+type Ready = View & { program: NonNullable<View['program']>; permit: NonNullable<View['permit']>; start: string }
+
+const mainMove = (s: Session) => s.blocks.find((b) => b.type === 'strength' || b.type === 'balance')
+
+export function Today({ view, state }: { view: Ready; state: AppState }) {
+  const { program, start, today, week } = view
+  const [skipBack, setSkipBack] = useState(false)
+  const current = program.weeks[week - 1]
+  const plan = agenda(view)
+  const recent = state.logs.filter((l) => daysBetween(logDay(l), today) <= 1 && daysBetween(logDay(l), today) >= 0)
+  const trainedToday = recent.some((l) => logDay(l) === today)
+  const lostFast = lossTooFast(state.measures)
+  const goalOk = !state.profile || goalOptions(state.profile.body, view.permit).some((o) => o.type === program.goal.type && o.ok)
+
+  if (state.active) return <Resume state={state} view={view} />
+
+  if (!current) {
+    const total = program.weeks.flatMap((w) => w.sessions).length
+    return (
+      <main>
+        <header className="field-hero">
+          <div className="wrap">
+            <PageTitle>จบแผน {program.weeks.length} สัปดาห์แล้ว</PageTitle>
+            <p className="lead">
+              ฝึกครบ {view.done.size} จาก {total} ครั้ง ดูผลเทียบกับวันเริ่ม แล้วตั้งเป้าหมายรอบใหม่ได้เลย
+            </p>
+            <div className="actions">
+              <Button onClick={() => go('goal')}>ตั้งเป้าหมายใหม่</Button>
+              <Button tone="plain" onClick={() => go('progress')}>
+                ดูผลลัพธ์
+              </Button>
+            </div>
+          </div>
+        </header>
+      </main>
+    )
+  }
+
+  const back = skipBack ? null : comeback(state.logs, today, week, logDay, start)
+  const session = plan.today
+  const doneToday = session !== null && view.done.has(session.id)
+  const clash = session && !doneToday ? tooSoon(session, recent.flatMap((l) => l.entries.map((e) => e.exerciseId))) : []
+  const missed = current.sessions.filter((s) => !view.done.has(s.id) && sessionDate(s, start) < today)
+
+  const title = trainedToday || doneToday ? 'วันนี้ฝึกแล้ว พักให้เต็มที่' : session ? `วันนี้ฝึก${session.title}` : 'วันนี้เป็นวันพัก'
+  const block = session ? mainMove(session) : undefined
+  const figures = block && block.type !== 'cardio' ? block.items.slice(0, 3).map((i) => i.exerciseId) : []
+
+  return (
+    <main>
+      <header className="field-hero">
+        <div className="wrap">
+          <p className="when">
+            วัน{DAY_NAMES[weekday(today)]}ที่ {thaiDate(today)} สัปดาห์ที่ {week} จาก {program.weeks.length}
+          </p>
+          <PageTitle>{title}</PageTitle>
+          {session && !doneToday && !trainedToday && <p className="lead">ใช้เวลาราว {session.minutes} นาที</p>}
+          {(doneToday || trainedToday || !session) && plan.next && (
+            <p className="lead">
+              ครั้งต่อไป {plan.next.session.title} วัน{DAY_NAMES[weekday(plan.next.on)]}ที่ {thaiDate(plan.next.on)}
+            </p>
+          )}
+          <WeekBar week={current} done={view.done} now={session?.id ?? null} startDay={weekday(start)} />
+          {session && !doneToday && !trainedToday && (
+            <Button className="wide" onClick={() => go('session', session.id)}>
+              เริ่มฝึก
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <div className="wrap stack">
+        {!goalOk && (
+          <section className="note">
+            <h2>เป้าหมายนี้ไม่เหมาะกับคุณแล้ว</h2>
+            <p>ข้อมูลสุขภาพหรือน้ำหนักของคุณเปลี่ยนไป เลือกเป้าหมายใหม่ก่อนฝึกต่อ</p>
+            <Button tone="plain" onClick={() => go('goal')}>
+              เปลี่ยนเป้าหมาย
+            </Button>
+          </section>
+        )}
+        {lostFast !== null && view.permit.weightTalkOk && (
+          <section className="note">
+            <h2>น้ำหนักลดเร็วเกินไป</h2>
+            <p>ลดเฉลี่ยสัปดาห์ละ {lostFast} กก. ซึ่งเร็วกว่าที่แนะนำ กินให้พอและพักให้มากขึ้น ถ้าไม่ได้ตั้งใจลดควรพบแพทย์</p>
+          </section>
+        )}
+        {back && (
+          <section className="note">
+            <h2>ยินดีต้อนรับกลับมา</h2>
+            <p>{back.text}</p>
+            <div className="actions">
+              <Button tone="plain" onClick={() => update((s) => ({ ...s, shiftDays: s.shiftDays + (week - back.week) * 7 }))}>
+                เริ่มที่สัปดาห์ {back.week}
+              </Button>
+              <Button tone="quiet" onClick={() => setSkipBack(true)}>
+                ทำต่อตามแผน
+              </Button>
+            </div>
+          </section>
+        )}
+        {clash.length > 0 && !trainedToday && (
+          <section className="note">
+            <h2>เพิ่งฝึก{clash.map((m) => MUSCLE_TEXT[m]).join(' ')}ไป</h2>
+            <p>กล้ามเนื้อมัดเดิมควรพักราว 48 ชั่วโมง เลื่อนไปฝึกพรุ่งนี้จะได้ผลดีกว่า ถ้าจะฝึกวันนี้ให้ลดเซ็ตลง</p>
+          </section>
+        )}
+
+        <GoalStrip view={view} state={state} />
+
+        {session && !doneToday && !trainedToday && (
+          <section>
+            <h2>ในการฝึกครั้งนี้</h2>
+            {figures.length > 0 && (
+              <div className="figure-row" aria-hidden="true">
+                {figures.map((f) => (
+                  <FigureStill key={f} id={f} />
+                ))}
+              </div>
+            )}
+            <SessionDetail session={session} />
+          </section>
+        )}
+
+        {missed.length > 0 && !trainedToday && (!session || doneToday) && (
+          <section>
+            <h2>ฝึกชดเชยวันนี้ได้</h2>
+            <p>ครั้งที่พลาดไปในสัปดาห์นี้ ไม่จำเป็นต้องทำให้ครบ</p>
+            <ul className="links">
+              {missed.map((s) => {
+                const soon = tooSoon(s, recent.flatMap((l) => l.entries.map((e) => e.exerciseId)))
+                return (
+                  <li key={s.id}>
+                    <span>
+                      {s.title} {s.minutes} นาที
+                      {soon.length > 0 && <span className="soft">เพิ่งฝึกมัดเดิมไป รอพรุ่งนี้ดีกว่า</span>}
+                    </span>
+                    <Button tone="plain" onClick={() => go('session', s.id)} disabled={soon.length > 0} aria-label={`ฝึก${s.title}`}>
+                      ฝึก
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
+
+        <section>
+          <h2>
+            สัปดาห์นี้คือช่วง{PHASE_NAME[current.phase]}
+            {current.lighter && ' แบบเบา'}
+          </h2>
+          <p>{current.lighter ? 'ลดจำนวนเซ็ตลงให้ร่างกายฟื้นตัว สัปดาห์หน้ากลับมาเท่าเดิม' : PHASE_TEXT[current.phase]}</p>
+        </section>
+      </div>
+    </main>
+  )
+}
+
+const PHASE_TEXT: Record<1 | 2 | 3 | 4, string> = {
+  1: 'เน้นท่าให้ถูกและให้ข้อต่อได้ปรับตัว ยังไม่ต้องรีบเพิ่มน้ำหนัก',
+  2: 'เพิ่มจำนวนเซ็ตหรือเวลาทีละน้อย เมื่อทำของเดิมได้ครบ',
+  3: 'ท่าหลักมีเซ็ตมากขึ้น เพิ่มความหนักเมื่อทำครบช่วงบนสองครั้งติดกัน',
+  4: 'สลับท่าเสริมไม่ให้ซ้ำเดิม และรักษาความหนักที่ทำได้ไว้',
+}
+
+function GoalStrip({ view, state }: { view: Ready; state: AppState }) {
+  const { goal } = view.program
+  const total = view.program.weeks.flatMap((w) => w.sessions).length
+  const o = goal.outcome
+  if (!o || (!view.permit.weightTalkOk && (o.metric === 'weight' || o.metric === 'waist'))) {
+    return (
+      <section className="strip">
+        <h2>{GOAL_INFO[goal.type].name}</h2>
+        <Meter value={view.done.size} max={total} label={`ฝึกแล้ว ${view.done.size} จาก ${total} ครั้ง`} />
+        <p>
+          ฝึกแล้ว {view.done.size} จาก {total} ครั้ง
+        </p>
+      </section>
+    )
+  }
+  const info = METRIC_INFO[o.metric]
+  const last = state.measures.filter((m) => m.metric === o.metric && m.on >= goal.startOn).toSorted((a, b) => b.on.localeCompare(a.on))[0]
+  const now = last?.value ?? o.from
+  const share = (now - o.from) / (o.to - o.from)
+  const stale = last ? daysBetween(last.on, view.today) >= 14 : true
+  return (
+    <section className="strip">
+      <h2>{GOAL_INFO[goal.type].name}</h2>
+      <Meter value={Math.max(0, share)} max={1} label={`${info.name} ตอนนี้ ${now} เป้าหมาย ${o.to} ${info.unit}`} />
+      <p>
+        {info.name}ตอนนี้ {now} {info.unit} จากเป้า {o.to} {info.unit}
+      </p>
+      {stale && (
+        <Button tone="plain" onClick={() => go('progress')}>
+          บันทึก{info.name}
+        </Button>
+      )}
+    </section>
+  )
+}
+
+function Resume({ state, view }: { state: AppState; view: Ready }) {
+  const a = state.active
+  const session = view.program.weeks.flatMap((w) => w.sessions).find((s) => s.id === a?.sessionId)
+  if (!a) return null
+  const old = logDay(a) !== view.today
+  return (
+    <main className="wrap narrow stack">
+      <PageTitle>มีการฝึกที่ยังไม่จบ</PageTitle>
+      <p>
+        {session?.title ?? 'การฝึก'} เริ่มเมื่อ {thaiDate(logDay(a))}
+      </p>
+      <div className="actions column">
+        {session && !old && <Button onClick={() => go('session', session.id)}>ฝึกต่อ</Button>}
+        {session && hasWork(a) && (
+          <Button tone="plain" onClick={() => update((s) => finish(s, a.light ? lightSession(session) : session, { now: new Date().toISOString(), today: view.today, stopped: 'time' }))}>
+            บันทึกเท่าที่ทำไปแล้ว
+          </Button>
+        )}
+        <Button tone="quiet" onClick={() => update((s) => ({ ...s, active: null }))}>
+          ทิ้งการฝึกนี้
+        </Button>
+      </div>
+    </main>
+  )
+}

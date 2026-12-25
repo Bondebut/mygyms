@@ -1,0 +1,50 @@
+import { EXERCISES, EXERCISE_BY_ID } from './exercises'
+import type { Profile } from './schema'
+import type { Permit } from './screening'
+import type { Equipment, Exercise, Level, Pattern } from './types'
+
+/** ท่าไหนใช้กับผู้ใช้คนนี้ได้บ้าง ทุกท่าที่แสดงหรือแนะนำในแอปต้องผ่านฟังก์ชันนี้ก่อน */
+export interface Fit {
+  permit: Permit
+  equipment: ReadonlySet<Equipment>
+  limitations: Profile['fitness']['limitations']
+  excluded: ReadonlySet<string>
+}
+
+export function fitFor(profile: Profile, permit: Permit, excluded: readonly string[] = []): Fit {
+  return { permit, equipment: new Set(profile.setup.equipment), limitations: profile.fitness.limitations, excluded: new Set(excluded) }
+}
+
+export function isSafe(e: Exercise, f: Pick<Fit, 'permit' | 'limitations'>): boolean {
+  if (e.traits?.some((t) => f.permit.banned.has(t))) return false
+  return !f.limitations.some((l) => e.avoid?.includes(l.part) || (l.now && e.caution?.includes(l.part)))
+}
+
+export const hasGear = (e: Exercise, equipment: ReadonlySet<Equipment>) => e.gear.some((set) => set.every((g) => equipment.has(g)))
+
+export const usable = (e: Exercise, f: Fit, maxLevel: Level) =>
+  e.level <= maxLevel && !f.excluded.has(e.id) && hasGear(e, f.equipment) && isSafe(e, f)
+
+export function pool(pattern: Pattern, f: Fit, maxLevel: Level): Exercise[] {
+  return EXERCISES.filter((e) => e.pattern === pattern && usable(e, f, maxLevel))
+}
+
+const RELATED: Partial<Record<Pattern, Pattern[]>> = {
+  squat: ['lunge', 'hip'],
+  lunge: ['squat', 'hip'],
+  hinge: ['hip'],
+  hip: ['hinge'],
+  'push-v': ['push-h'],
+  'push-h': ['push-v'],
+  'pull-v': ['pull-h'],
+  'pull-h': ['pull-v'],
+  'core-front': ['core-side'],
+  'core-side': ['core-front'],
+}
+
+/** ท่าที่ใช้แทนได้ เรียงจากกลุ่มเดียวกันก่อน แล้วจึงกลุ่มใกล้เคียง */
+export function alternatives(id: string, f: Fit, maxLevel: Level): Exercise[] {
+  const e = EXERCISE_BY_ID.get(id)
+  if (!e) return []
+  return [e.pattern, ...(RELATED[e.pattern] ?? [])].flatMap((p) => pool(p, f, maxLevel)).filter((x) => x.id !== id)
+}

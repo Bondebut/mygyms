@@ -1,0 +1,1255 @@
+/* ───────── สีและขนาด ───────── */
+:root {
+  color-scheme: light;
+  --ground: #fff;
+  --band: #fff6d6;
+  --field: #ffc72c;
+  --on-field: #1a2142;
+  --plate: #fff;
+  --ink: #1a2142;
+  --ink-2: #4a5178;
+  --line: #d9dcea;
+  --edge: #7a81a3;
+  --main: #1a2142;
+  --on-main: #fff;
+  --lift: #2347d9;
+  --cardio: #0b8f5a;
+  --rod: #8d94b3;
+  --stop: #c8102e;
+  --stop-ink: #a90d26;
+  --stop-band: #fdecee;
+  --far: #a9b0cf;
+  --prop: #9a7400;
+  --focus: #2347d9;
+  --head: 'Mitr', 'IBM Plex Sans Thai Looped', sans-serif;
+  --text: 'IBM Plex Sans Thai Looped', 'Noto Sans Thai Looped', 'Leelawadee UI', Thonburi, sans-serif;
+  --r: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --ground: #12162e;
+    --band: #232a55;
+    --field: #20285a;
+    --on-field: #f2f3fb;
+    --plate: #dfe3f7;
+    --ink: #f2f3fb;
+    --ink-2: #b6bcdc;
+    --line: #333b69;
+    --edge: #8c94c2;
+    --main: #ffc72c;
+    --on-main: #1a2142;
+    --lift: #6f8bff;
+    --cardio: #1fa971;
+    --rod: #7c84b0;
+    --stop: #d3213c;
+    --stop-ink: #ff9aa6;
+    --stop-band: #3a1428;
+    --far: #59639c;
+    --prop: #d1a733;
+    --focus: #ffc72c;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #12162e;
+  --band: #232a55;
+  --field: #20285a;
+  --on-field: #f2f3fb;
+  --plate: #dfe3f7;
+  --ink: #f2f3fb;
+  --ink-2: #b6bcdc;
+  --line: #333b69;
+  --edge: #8c94c2;
+  --main: #ffc72c;
+  --on-main: #1a2142;
+  --lift: #6f8bff;
+  --cardio: #1fa971;
+  --rod: #7c84b0;
+  --stop: #d3213c;
+  --stop-ink: #ff9aa6;
+  --stop-band: #3a1428;
+  --far: #59639c;
+  --prop: #d1a733;
+  --focus: #ffc72c;
+}
+
+/* ───────── พื้นฐาน ───────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  font-size: 106.25%;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding: 5rem 0 6rem;
+}
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--text);
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--head);
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(1.65rem, 1.2rem + 2.2vw, 2.4rem);
+}
+h1:focus {
+  outline: none;
+}
+h2 {
+  font-size: 1.25rem;
+}
+h3 {
+  font-size: 1.05rem;
+}
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+ul,
+ol {
+  padding-inline-start: 1.3em;
+}
+li + li {
+  margin-block-start: 0.35em;
+}
+a {
+  color: var(--lift);
+  text-underline-offset: 0.2em;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.soft,
+.hint {
+  color: var(--ink-2);
+  font-size: 0.92em;
+}
+.wrap {
+  width: 100%;
+  max-width: 46rem;
+  margin-inline: auto;
+  padding: 1.5rem 1.15rem;
+}
+.narrow {
+  max-width: 38rem;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+  align-content: start;
+}
+section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  justify-items: start;
+}
+section > * {
+  max-width: 100%;
+}
+section > ul,
+section > ol,
+section > dl,
+section > table,
+section > details,
+section > figure,
+section > form,
+section > .field,
+section > .blocks,
+section > .actions,
+section > .group {
+  justify-self: stretch;
+}
+
+/* ───────── ปุ่ม ───────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.55rem 1.25rem;
+  border: 2px solid transparent;
+  border-radius: var(--r);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-main {
+  background: var(--main);
+  color: var(--on-main);
+}
+.btn-plain {
+  border-color: var(--edge);
+  background: transparent;
+  color: inherit;
+}
+.btn-quiet {
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+.btn-danger {
+  background: var(--stop);
+  color: #fff;
+}
+.btn:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+.btn-plain:not(:disabled):hover {
+  border-color: currentColor;
+  filter: none;
+}
+.wide {
+  width: 100%;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.actions.column {
+  flex-direction: column;
+  align-items: stretch;
+}
+.call {
+  min-height: 56px;
+  font-size: 1.2rem;
+}
+.icon {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ───────── เมนู ───────── */
+.app {
+  padding-block-end: 5.5rem;
+}
+.app.training {
+  padding-block-end: 1rem;
+}
+.tabs {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding-block-end: env(safe-area-inset-bottom);
+  border-block-start: 1px solid var(--line);
+  background: var(--ground);
+}
+.tabs a {
+  display: grid;
+  justify-items: center;
+  gap: 0.1rem;
+  min-height: 60px;
+  padding: 0.5rem 0.2rem 0.35rem;
+  color: var(--ink-2);
+  font-size: 0.82rem;
+  text-align: center;
+  text-decoration: none;
+}
+.tabs a:focus-visible {
+  outline-offset: -4px;
+}
+.tabs a[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 4px 0 var(--field);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tabs a[aria-current] {
+    box-shadow: inset 0 4px 0 var(--main);
+  }
+}
+:root[data-theme='dark'] .tabs a[aria-current] {
+  box-shadow: inset 0 4px 0 var(--main);
+}
+@media (min-width: 50rem) {
+  .app {
+    padding-block-end: 3rem;
+  }
+  .tabs {
+    position: sticky;
+    inset: 0 0 auto;
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    border-block: 0 1px;
+    border-block-end: 1px solid var(--line);
+  }
+  .tabs a {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1.1rem;
+    font-size: 0.95rem;
+  }
+  .tabs a[aria-current],
+  :root[data-theme='dark'] .tabs a[aria-current] {
+    box-shadow: inset 0 -4px 0 var(--field);
+  }
+}
+.banner {
+  padding: 0.75rem 1.15rem;
+  background: var(--ink);
+  color: var(--ground);
+}
+
+/* ───────── พื้นที่สีหลัก ───────── */
+.field-hero {
+  background: var(--field);
+  color: var(--on-field);
+}
+.field-hero .wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 1.75rem;
+}
+.field-hero .soft {
+  color: inherit;
+}
+.lead {
+  font-size: 1.08rem;
+}
+.when {
+  font-size: 0.95rem;
+}
+.brand {
+  font-family: var(--head);
+  font-size: 1.1rem;
+}
+.hero-figures {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.hero-figures .fig {
+  min-width: 0;
+  flex: 1;
+}
+.field-hero {
+  --far: color-mix(in srgb, var(--on-field) 35%, var(--field));
+  --prop: var(--on-field);
+}
+@media (min-width: 40rem) {
+  .hero-split {
+    grid-template-columns: 1.1fr 1fr;
+    align-items: center;
+  }
+}
+.ticks {
+  padding: 0;
+  list-style: none;
+}
+.ticks li {
+  display: flex;
+  gap: 0.6rem;
+}
+.ticks .icon {
+  margin-block-start: 0.1rem;
+  color: var(--cardio);
+  stroke-width: 3;
+}
+.consent {
+  padding: 1.25rem;
+  border-radius: var(--r);
+  background: var(--band);
+}
+
+/* ───────── บาร์เบลประจำสัปดาห์ ───────── */
+.weekbar {
+  max-width: 26rem;
+  width: 100%;
+}
+.weekbar svg {
+  display: block;
+  width: 100%;
+  max-height: 190px;
+}
+.bar-rod {
+  fill: var(--rod);
+}
+.bar-collar {
+  fill: var(--ink-2);
+}
+.field-hero .bar-rod {
+  fill: color-mix(in srgb, var(--on-field) 45%, var(--field));
+}
+.field-hero .bar-collar {
+  fill: var(--on-field);
+}
+.plate rect {
+  stroke-width: 3;
+}
+.plate.lift {
+  --c: var(--lift);
+}
+.plate.cardio {
+  --c: var(--cardio);
+}
+.plate.move {
+  --c: var(--ink);
+}
+.field-hero .plate.move {
+  --c: var(--on-field);
+}
+.plate rect {
+  fill: var(--plate);
+  stroke: var(--c);
+}
+.plate.is-done rect {
+  fill: var(--c);
+}
+.plate .tick {
+  fill: none;
+  stroke: var(--plate);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.plate.move.is-done .tick {
+  stroke: var(--field);
+}
+.plate text {
+  fill: currentColor;
+  font-size: 13px;
+  text-anchor: middle;
+}
+.plate .kind {
+  font-size: 10.5px;
+}
+.plate.is-now text {
+  font-weight: 600;
+}
+.plate.is-now rect {
+  stroke-width: 6;
+}
+
+/* ───────── แบบฟอร์ม ───────── */
+.steps {
+  display: grid;
+  gap: 0.35rem;
+  margin-block-end: 1.5rem;
+  color: var(--ink-2);
+}
+progress {
+  display: block;
+  width: 100%;
+  height: 12px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line);
+  appearance: none;
+}
+progress::-webkit-progress-bar {
+  background: var(--line);
+}
+progress::-webkit-progress-value {
+  background: var(--lift);
+}
+progress::-moz-progress-bar {
+  background: var(--lift);
+}
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+.field label,
+legend {
+  font-weight: 600;
+}
+input:not([type='checkbox'], [type='radio']),
+select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--edge);
+  border-radius: var(--r);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+}
+.num {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.num input {
+  max-width: 9rem;
+}
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.row.three {
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  padding: 0;
+  font-size: 1.05rem;
+}
+.group .hint {
+  display: block;
+}
+.options {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-start: 0.6rem;
+}
+@media (min-width: 26rem) {
+  .options.two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding: 0.6rem 0.85rem;
+  border: 2px solid var(--line);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.consent .option {
+  border-color: var(--edge);
+  background: var(--ground);
+}
+.option:hover {
+  border-color: var(--edge);
+}
+.option.on {
+  border-color: var(--ink);
+  background: var(--band);
+}
+.option.off {
+  border-style: dashed;
+  cursor: default;
+}
+.option.off .option-label {
+  color: var(--ink-2);
+}
+.option:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.option input {
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--ink);
+}
+.option input:focus-visible {
+  outline: none;
+}
+.option .hint {
+  display: block;
+  line-height: 1.5;
+}
+.error {
+  color: var(--stop-ink);
+  font-weight: 600;
+}
+.has-error input:not([type='checkbox'], [type='radio']),
+.has-error .option {
+  border-color: var(--stop-ink);
+}
+.vitals {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.vitals .row {
+  width: 100%;
+}
+.stepper {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+}
+.stepper label {
+  font-weight: 600;
+}
+.stepper-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 64px;
+  gap: 0.5rem;
+}
+.stepper-row input {
+  height: 60px;
+  font-family: var(--head);
+  font-size: 1.7rem;
+  text-align: center;
+}
+.stepper-row button {
+  border: 2px solid var(--edge);
+  border-radius: var(--r);
+  background: transparent;
+  color: inherit;
+  font-family: var(--head);
+  font-size: 1.7rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.stepper-row button:disabled {
+  opacity: 0.4;
+}
+
+/* ───────── กล่องข้อความ ───────── */
+.note,
+.check {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 0.9rem 1.1rem;
+  border-radius: var(--r);
+  background: var(--band);
+}
+.check-no {
+  border: 2px solid var(--ink);
+  background: transparent;
+}
+.alert {
+  padding: 1.15rem;
+  border: 3px solid var(--stop);
+  border-radius: var(--r);
+  background: var(--stop-band);
+}
+.alert h2 {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--stop-ink);
+}
+.reasons {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.reasons li {
+  margin: 0;
+  padding-inline-start: 1rem;
+  border-inline-start: 4px solid var(--field);
+}
+.alert .reasons li {
+  border-color: var(--stop);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .reasons li {
+    border-color: var(--rod);
+  }
+}
+.source {
+  display: block;
+  width: fit-content;
+  padding-block: 0.15rem;
+  font-size: 0.85rem;
+}
+.empty {
+  padding: 2rem 1.25rem;
+  border: 2px dashed var(--line);
+  border-radius: var(--r);
+}
+
+/* ───────── ผลประเมิน ───────── */
+.verdict {
+  padding: 1.25rem;
+  border-radius: var(--r);
+  background: var(--field);
+  color: var(--on-field);
+}
+.big {
+  font-family: var(--head);
+  font-size: 1.35rem;
+  line-height: 1.45;
+}
+.facts {
+  display: grid;
+}
+.facts > div {
+  display: grid;
+  gap: 0.15rem;
+  padding-block: 0.9rem;
+  border-block-end: 1px solid var(--line);
+}
+.facts dt {
+  color: var(--ink-2);
+}
+.facts dd {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.facts .soft,
+.facts .source {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+.bmi {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  margin-block: 0.25rem;
+}
+.bmi .band {
+  fill: var(--line);
+}
+.bmi .band.on {
+  fill: var(--ink);
+}
+.bmi .pin {
+  fill: var(--ink);
+}
+.bmi text {
+  fill: var(--ink-2);
+  font-size: 11px;
+  font-weight: 400;
+  text-anchor: middle;
+}
+
+/* ───────── แผนและรายการท่า ───────── */
+.strip {
+  gap: 0.4rem;
+}
+.meter {
+  display: block;
+  width: 100%;
+  height: 12px;
+  justify-self: stretch;
+  border-radius: 3px;
+}
+.meter-track {
+  fill: var(--line);
+}
+.meter-fill {
+  fill: var(--lift);
+}
+.week-nav {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  text-align: center;
+}
+.week-nav .btn {
+  padding-inline: 0.8rem;
+}
+.week-nav .soft {
+  display: block;
+  font-family: var(--text);
+  font-weight: 400;
+}
+.sessions,
+.moves,
+.links,
+.loglist,
+.refs {
+  padding: 0;
+  list-style: none;
+}
+.sessions > li,
+.links > li,
+.loglist > li {
+  margin: 0;
+  border-block-end: 1px solid var(--line);
+}
+details > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding-block: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::after {
+  content: '';
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-inline: auto 0.4rem;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-0.15rem) rotate(45deg);
+}
+details[open] > summary::after {
+  transform: translateY(0.1rem) rotate(225deg);
+}
+.sessions summary .soft {
+  display: block;
+  font-weight: 400;
+}
+.did {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+  color: var(--cardio);
+  white-space: nowrap;
+}
+.did + ::after,
+.sessions summary:has(.did)::after {
+  margin-inline-start: 0;
+}
+.blocks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  padding-block: 0.25rem 1rem;
+}
+.blocks section {
+  gap: 0.25rem;
+}
+.blocks .soft {
+  display: block;
+}
+.moves > li {
+  margin: 0;
+}
+.move {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  min-height: 64px;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.move .soft {
+  display: block;
+}
+.move-name {
+  display: block;
+  font-weight: 600;
+}
+.move-how {
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.links > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.65rem;
+}
+.links .soft,
+.loglist .soft,
+.refs .soft,
+.contact .soft {
+  display: block;
+}
+.links .btn {
+  flex: none;
+}
+.loglist > li {
+  padding-block: 0.6rem;
+}
+.figure-row {
+  display: flex;
+  gap: 0.5rem;
+  width: 100%;
+}
+.figure-row .fig {
+  min-width: 0;
+  flex: 1;
+  max-width: 12rem;
+}
+
+/* ───────── ภาพท่า ───────── */
+.fig {
+  display: block;
+  width: 100%;
+}
+.fig path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fig-ground {
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.field-hero .fig-ground {
+  stroke: var(--on-field);
+}
+.fig-torso {
+  stroke: var(--ink);
+  stroke-width: 7;
+}
+.fig-leg {
+  stroke: var(--ink);
+  stroke-width: 5;
+}
+.fig-arm {
+  stroke: var(--lift);
+  stroke-width: 4;
+}
+.fig-far path {
+  stroke: var(--far);
+}
+.fig-head {
+  fill: var(--ink);
+}
+.fig-prop {
+  stroke: var(--prop);
+  stroke-width: 2;
+}
+.fig-solid {
+  fill: var(--prop);
+}
+.fig-load {
+  fill: var(--field);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+.field-hero .fig-load {
+  fill: var(--plate);
+}
+.fig-hole {
+  fill: var(--ground);
+}
+.fig-band {
+  stroke: var(--cardio);
+  stroke-width: 1.8;
+}
+.field-hero .fig {
+  --ink: var(--on-field);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .fig-load {
+    fill: var(--main);
+    stroke: var(--ground);
+  }
+}
+:root[data-theme='dark'] .fig-load {
+  fill: var(--main);
+  stroke: var(--ground);
+}
+.demo {
+  display: grid;
+  justify-items: center;
+}
+.demo > .fig {
+  max-width: 19rem;
+}
+.demo-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  width: 100%;
+}
+.howto {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* ───────── ระหว่างฝึก ───────── */
+.player-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  border-block-end: 1px solid var(--line);
+  background: var(--ground);
+}
+.player-bar .btn {
+  flex: none;
+}
+.player .demo > .fig {
+  max-width: 15.5rem;
+}
+.player-bar .wrap {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 0.6rem;
+}
+.player {
+  gap: 1.1rem;
+}
+.target-line {
+  display: grid;
+}
+.target-line strong {
+  font-family: var(--head);
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+.timer {
+  font-family: var(--head);
+  font-size: clamp(4rem, 24vw, 7rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: center;
+}
+.rest {
+  justify-items: stretch;
+  padding: 1.25rem;
+  border-radius: var(--r);
+  background: var(--band);
+}
+.rest h2 {
+  text-align: center;
+}
+.rest .actions,
+.hold .actions {
+  justify-content: center;
+}
+.log {
+  justify-items: stretch;
+}
+.hold {
+  display: grid;
+  gap: 0.75rem;
+}
+.hold h2 {
+  text-align: center;
+}
+.sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.sets li {
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  border-radius: 4px;
+  background: var(--lift);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+/* ───────── กล่องซ้อน ───────── */
+dialog {
+  width: min(34rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ground);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(10 13 32 / 0.6);
+}
+.dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1.35rem;
+}
+
+/* ───────── กราฟและตาราง ───────── */
+.chart {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  max-width: 36rem;
+}
+.chart figcaption {
+  font-family: var(--head);
+  font-size: 1.1rem;
+}
+.plot {
+  position: relative;
+}
+.plot svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+}
+.plot text {
+  fill: var(--ink-2);
+  font-size: 11.5px;
+}
+.tick-y,
+.goal-text,
+.tick-x.end {
+  text-anchor: end;
+}
+.tick-x.mid {
+  text-anchor: middle;
+}
+.plot .goal-text {
+  fill: var(--ink);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 4px;
+}
+.grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.cross {
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+.line {
+  fill: none;
+  stroke: var(--lift);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.dot {
+  fill: var(--lift);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+.goal-line {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.bar {
+  fill: var(--cardio);
+}
+.bar-open {
+  fill: color-mix(in srgb, var(--cardio) 28%, var(--ground));
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  padding: 0;
+  font-size: 0.88rem;
+  list-style: none;
+}
+.legend li {
+  margin: 0;
+}
+.key {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 2px;
+  vertical-align: -0.05rem;
+}
+.key.solid {
+  background: var(--cardio);
+}
+.key.open {
+  background: color-mix(in srgb, var(--cardio) 28%, var(--ground));
+}
+.tip {
+  position: absolute;
+  z-index: 2;
+  max-width: 11rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 0.85rem;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 12px));
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 0.4rem 0.5rem;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+}
+td {
+  font-variant-numeric: tabular-nums;
+}
+tbody th {
+  font-weight: 400;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plate rect {
+    transition: fill 0.3s;
+  }
+}
+@media (forced-colors: active) {
+  .plate rect,
+  .meter-fill,
+  .bar,
+  .fig-load {
+    forced-color-adjust: none;
+  }
+}
+@media print {
+  .tabs,
+  .btn {
+    display: none;
+  }
+}
