@@ -25,7 +25,7 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
   const trained = [...new Set(logs.flatMap((l) => l.entries.filter((e) => e.sets.length).map((e) => e.exerciseId)))].filter((id) => EXERCISE_BY_ID.has(id))
 
   return (
-    <main className="wrap stack">
+    <main className="wrap stack panels">
       <PageTitle>ผลลัพธ์</PageTitle>
 
       {!logs.length && !measures.length && (

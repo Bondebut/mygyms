@@ -7,6 +7,7 @@ import { Button, Icon, PageTitle, ReasonList } from '../kit'
 import { go } from '../route'
 import { SessionDetail } from '../SessionDetail'
 import { MUSCLE_TEXT } from '../text'
+import { PlanTabs } from './Templates'
 import { WeekBar } from '../WeekBar'
 
 export function Plan({ view }: { view: View & { program: NonNullable<View['program']>; start: string } }) {
@@ -18,12 +19,24 @@ export function Plan({ view }: { view: View & { program: NonNullable<View['progr
   const sets = [...weeklySets(week)].sort((a, b) => b[1] - a[1])
   const sessions = week.sessions.toSorted((a, b) => sessionDate(a, start).localeCompare(sessionDate(b, start)))
   return (
-    <main className="wrap stack">
-      <PageTitle>
-        แผน {last} สัปดาห์เพื่อ{GOAL_INFO[program.goal.type].name}
-      </PageTitle>
+    <main className="wrap stack panels">
+      <PlanTabs at="plan" />
+      <header className="page-head">
+        <PageTitle>{program.template ? `แผน${program.template.name}` : `แผน ${last} สัปดาห์เพื่อ${GOAL_INFO[program.goal.type].name}`}</PageTitle>
+        <p className="lead">
+          {program.template ? `${last} สัปดาห์ เป้าหมาย${GOAL_INFO[program.goal.type].name}` : 'แอปจัดให้จากผลประเมิน วันว่าง และอุปกรณ์ของคุณ'}
+        </p>
+      </header>
+      {program.goal.template && !program.template && (
+        <section className="note">
+          <p>{program.why[0]?.text}</p>
+          <Button tone="plain" onClick={() => go('goal', program.goal.template)}>
+            เลือกวันให้แผนเดิม
+          </Button>
+        </section>
+      )}
 
-      <section className="week">
+      <section>
         <div className="week-nav">
           <h2 aria-live="polite">
             สัปดาห์ {n}

@@ -1,14 +1,14 @@
 import { DAY_NAMES, DAY_SHORT } from '../domain/dates'
 import type { Focus, Week } from '../domain/plan'
 
-const KIND: Record<Focus, 'lift' | 'cardio' | 'move'> = { full: 'lift', upper: 'lift', lower: 'lift', cardio: 'cardio', mobility: 'move' }
-const SHORT: Record<Focus, string> = { full: 'ทั้งตัว', upper: 'ช่วงบน', lower: 'ช่วงล่าง', cardio: 'คาร์ดิโอ', mobility: 'ทรงตัว' }
+const KIND: Record<Focus, 'lift' | 'cardio' | 'move'> = { full: 'lift', upper: 'lift', lower: 'lift', push: 'lift', pull: 'lift', cardio: 'cardio', mobility: 'move' }
+const SHORT: Record<Focus, string> = { full: 'ทั้งตัว', upper: 'ช่วงบน', lower: 'ช่วงล่าง', push: 'ดัน', pull: 'ดึง', cardio: 'คาร์ดิโอ', mobility: 'ทรงตัว' }
 
 /**
  * แผนหนึ่งสัปดาห์เป็นบาร์เบล หนึ่งแผ่นคือการฝึกหนึ่งครั้ง
  * สูงตามเวลาที่ใช้ สีตามชนิด ทึบเมื่อทำแล้ว
  */
-export function WeekBar({ week, done, now, startDay }: { week: Week; done: ReadonlySet<string>; now?: string | null; startDay: number }) {
+export function WeekBar({ week, done, now, startDay, center }: { week: Week; done: ReadonlySet<string>; now?: string | null; startDay: number; center?: boolean }) {
   const list = week.sessions.toSorted((a, b) => ((a.weekday - startDay + 7) % 7) - ((b.weekday - startDay + 7) % 7))
   const n = list.length
   const w = 34
@@ -21,7 +21,7 @@ export function WeekBar({ week, done, now, startDay }: { week: Week; done: Reado
   const finished = list.filter((s) => done.has(s.id)).length
   return (
     <figure className="weekbar">
-      <svg viewBox={`0 0 ${width} 158`} preserveAspectRatio="xMinYMid meet" role="img" aria-label={`สัปดาห์ ${week.index} ฝึกแล้ว ${finished} จาก ${n} ครั้ง`}>
+      <svg viewBox={`0 0 ${width} 158`} preserveAspectRatio={center ? 'xMidYMid meet' : 'xMinYMid meet'} role="img" aria-label={`สัปดาห์ ${week.index} ฝึกแล้ว ${finished} จาก ${n} ครั้ง`}>
         <rect className="bar-rod" x="0" y={mid - 4} width={left - 12} height="8" />
         <rect className="bar-collar" x={left - 14} y={mid - 14} width="10" height="28" rx="2" />
         <rect className="bar-rod" x={left - 6} y={mid - 6} width={width - left + 2} height="12" rx="3" />

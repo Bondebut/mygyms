@@ -8,7 +8,8 @@ import type { Level } from '../../domain/types'
 import { patchEntry, swapInSession } from '../../state/actions'
 import { update } from '../../state/store'
 import { amountText, clock, setText } from '../describe'
-import { FigureDemo, FigureStill } from '../figure/Figure'
+import { Coach } from '../figure/Coach'
+import { FigureStill } from '../figure/Figure'
 import { Alert, Button, Dialog, Meter, PageTitle, RadioGroup, SafeButton, Stepper } from '../kit'
 import { HowTo } from '../SessionDetail'
 import { allowSound, buzz, useClock } from '../useClock'
@@ -38,6 +39,7 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
   const lastSet = sets.at(-1)
   const [kg, setKg] = useState(lastSet?.kg ?? lead ?? 0)
   const [reps, setReps] = useState(lastSet?.reps ?? item.reps?.[0] ?? 0)
+  const [counted, setCounted] = useState<number | null>(null)
   const [resting, setResting] = useState(false)
   const [swapping, setSwapping] = useState(false)
   const full = sets.length >= item.sets
@@ -58,6 +60,7 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
   const record = (set: Entry['sets'][number]) => {
     allowSound()
     update((s) => patchEntry(s, item.exerciseId, (x) => ({ ...x, target, planned: item.sets, sets: [...x.sets, set] })))
+    setCounted(null)
     if (sets.length + 1 < item.sets && item.rest > 0) setResting(true)
   }
   const undo = () => {
@@ -73,7 +76,23 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
   return (
     <>
       <PageTitle focusKey={item.exerciseId}>{e.name}</PageTitle>
-      <FigureDemo id={e.id} name={e.name} />
+      <Coach
+        key={`${e.id}-${sets.length}`}
+        id={e.id}
+        name={e.name}
+        count={
+          item.reps && !full && !resting
+            ? {
+                reps: item.reps[1],
+                sides: e.perSide ? 2 : 1,
+                onDone: (n) => {
+                  setReps(n)
+                  setCounted(n)
+                },
+              }
+            : undefined
+        }
+      />
       <p className="target-line" ref={status} tabIndex={-1}>
         <strong>
           {full ? `ครบ ${item.sets} เซ็ตแล้ว` : `เซ็ตที่ ${sets.length + 1} จาก ${item.sets}`}
@@ -117,6 +136,11 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
           {weighted && <Stepper label="น้ำหนัก" unit="กก." value={kg} onChange={setKg} step={kg >= 20 ? 2.5 : kg >= 10 ? 1 : 0.5} max={500} />}
           {item.reps ? (
             <>
+              {counted !== null && (
+                <p className="note" role="status">
+                  นับให้ได้ {counted} ครั้ง ถ้าทำจริงไม่เท่านี้ แก้ตัวเลขก่อนกดบันทึก
+                </p>
+              )}
               <Stepper label={e.perSide ? 'ครั้งต่อข้าง' : 'จำนวนครั้ง'} value={reps} onChange={(n) => setReps(Math.round(n))} max={100} />
               <SafeButton key={sets.length} className="wide" onClick={() => record({ reps, ...(weighted && kg > 0 ? { kg } : {}) })}>
                 บันทึกเซ็ตที่ {sets.length + 1}
@@ -255,7 +279,7 @@ function Rest({ seconds, onDone }: { seconds: number; onDone: () => void }) {
     if (over) buzz()
   }, [over])
   return (
-    <section className="rest">
+    <section className="rest sky">
       <h2 ref={heading} tabIndex={-1} aria-live="polite">
         {over ? (
           'พักครบแล้ว พร้อมเมื่อไรค่อยเริ่ม'

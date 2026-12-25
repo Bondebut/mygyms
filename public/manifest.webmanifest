@@ -8,8 +8,8 @@
   "start_url": "./#today",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffc72c",
-  "theme_color": "#ffc72c",
+  "background_color": "#f6f4f0",
+  "theme_color": "#f6f4f0",
   "categories": ["health", "fitness"],
   "icons": [
     { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" },

@@ -1,6 +1,6 @@
 import { axe, button, expect, open, seed, test, title } from './helpers'
 
-const PAGES = ['today', 'plan', 'progress', 'me', 'result', 'goal', 'assess'] as const
+const PAGES = ['today', 'plan', 'progress', 'me', 'result', 'goal', 'templates', 'templates/dumbbell-3', 'templates/barbell-3', 'goal/dumbbell-3', 'assess'] as const
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`ทุกหน้าผ่านการตรวจการเข้าถึง โหมด ${colorScheme}`, async ({ page }) => {
@@ -48,8 +48,24 @@ test.describe('ตัวอักษรขยาย 200%', () => {
   })
 })
 
+test('หน้าแรกไม่ล้นจอที่ 320 พิกเซล และเมื่อขยายตัวอักษร 200%', async ({ browser }) => {
+  for (const [width, size] of [[320, '106.25%'], [360, '212.5%']] as const) {
+    const page = await (await browser.newContext({ viewport: { width, height: 700 } })).newPage()
+    await page.goto('/')
+    await expect(title(page)).toBeVisible()
+    await page.evaluate((s) => document.documentElement.style.setProperty('font-size', s, 'important'), size)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0)
+    await page.context().close()
+  }
+})
+
 test('ใช้คีย์บอร์ดอย่างเดียวเริ่มประเมินได้', async ({ page }) => {
   await page.goto('/')
+  // กดก่อนหน้าเว็บวาดเสร็จจะไม่มีปุ่มให้โฟกัส
+  await expect(button(page, 'เริ่มเลย')).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(button(page, 'เริ่มเลย')).toBeFocused()
+  await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Space')
   await page.keyboard.press('Tab')

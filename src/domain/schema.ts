@@ -101,6 +101,8 @@ export const goalSchema = z.object({
   type: z.enum(GOALS),
   weeks: z.union([z.literal(8), z.literal(12), z.literal(16), z.literal(24)]),
   startOn: isoDate,
+  /** แผนสำเร็จรูปที่เลือก ไม่มีคือให้แอปจัดให้ */
+  template: z.string().min(1).max(40).optional(),
   /** เป้าหมายที่วัดเป็นตัวเลข ถ้าไม่ตั้งจะนับจำนวนครั้งที่ฝึกแทน */
   outcome: z.object({ metric: z.enum(METRICS), from: z.number().min(0).max(1000), to: z.number().min(0).max(1000) }).optional(),
 })

@@ -1,18 +1,20 @@
 import { strengthLevel, weeklyActiveMinutes } from './assessment'
 import { addDays, weekday } from './dates'
 import { getExercise } from './exercises'
+import { goalOptions } from './goals'
 import type { Goal, GoalType, Modality, Profile } from './schema'
 import { within, type Intensity, type Permit, type Reason } from './screening'
-import { fitFor, pool, usable, type Fit } from './select'
+import { fitFor, hasGear, isSafe, pool, usable, type Fit } from './select'
+import { TEMPLATE_BY_ID, type PlanTemplate, type Slot, type TemplateDay } from './templates'
 import type { Exercise, Level, Limitation, Muscle, Pattern } from './types'
 
 /**
  * จัดแผนจากกฎที่ตรวจสอบได้ ข้อมูลชุดเดิมให้แผนเดิมเสมอ ไม่มีการสุ่มและไม่ใช้ AI
  * แผนไม่ถูกเก็บลงเครื่อง แต่คำนวณใหม่ทุกครั้งที่เปิด กฎความปลอดภัยที่แก้ในรุ่นใหม่จึงมีผลทันที
  */
-export const ENGINE_VERSION = '1.0.0'
+export const ENGINE_VERSION = '1.1.0'
 
-export type Focus = 'full' | 'upper' | 'lower' | 'cardio' | 'mobility'
+export type Focus = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'cardio' | 'mobility'
 
 export interface Item {
   exerciseId: string
@@ -64,6 +66,8 @@ export interface Program {
   weeks: Week[]
   level: Level
   why: Reason[]
+  /** แผนสำเร็จรูปที่ใช้จริง ไม่มีถ้าแอปจัดให้เอง */
+  template?: PlanTemplate
 }
 
 export const PHASE_NAME = { 1: 'ปูพื้นฐาน', 2: 'เพิ่มปริมาณ', 3: 'ต่อยอด', 4: 'สลับท่าใหม่' } as const
@@ -71,6 +75,8 @@ export const FOCUS_NAME: Record<Focus, string> = {
   full: 'ทั้งตัว',
   upper: 'ช่วงบน',
   lower: 'ช่วงล่าง',
+  push: 'ดัน',
+  pull: 'ดึง',
   cardio: 'คาร์ดิโอ',
   mobility: 'ทรงตัวและยืดเหยียด',
 }
@@ -78,16 +84,16 @@ export const FOCUS_NAME: Record<Focus, string> = {
 // ───────── จัดวัน ─────────
 
 const F = 'full', U = 'upper', L = 'lower', C = 'cardio', M = 'mobility'
-type Template = readonly Focus[]
+type Layout = readonly Focus[]
 
-const LIFT: Record<number, Template[]> = {
+const LIFT: Record<number, Layout[]> = {
   2: [[F, F], [U, L]],
   3: [[F, F, F], [F, C, F], [U, L, U], [U, L, C]],
   4: [[U, L, U, L], [F, C, F, C], [U, L, C, M]],
   5: [[U, L, C, U, L], [U, L, U, L, C], [U, L, C, M, U]],
   6: [[U, L, C, U, L, C], [U, L, C, U, L, M]],
 }
-const TEMPLATES: Record<GoalType, Record<number, Template[]>> = {
+const LAYOUTS: Record<GoalType, Record<number, Layout[]>> = {
   muscle: LIFT,
   strength: LIFT,
   lose: {
@@ -122,11 +128,21 @@ const TEMPLATES: Record<GoalType, Record<number, Template[]>> = {
 
 /** สองวันติดกันนี้ใช้กล้ามเนื้อมัดเดียวกันหรือไม่ */
 export function clashes(a: Focus, b: Focus): boolean {
-  const lifts = (f: Focus) => f === 'full' || f === 'upper' || f === 'lower'
-  return lifts(a) && lifts(b) && (a === 'full' || b === 'full' || a === b)
+  return PARTS[a].some((p) => PARTS[b].includes(p))
 }
+/** ส่วนของร่างกายที่ใช้ในวันแต่ละแบบ */
+const PARTS: Record<Focus, readonly string[]> = { full: ['push', 'pull', 'legs'], upper: ['push', 'pull'], lower: ['legs'], push: ['push'], pull: ['pull'], cardio: [], mobility: [] }
+export const isLift = (f: Focus) => PARTS[f].length > 0
 
-function permutations(t: Template): Template[] {
+/** วันที่อยู่ติดกันต้องไม่ใช้กล้ามเนื้อมัดเดียวกัน รวมถึงรอยต่อระหว่างสัปดาห์ */
+const spaced = (days: readonly number[], focus: readonly Focus[]) =>
+  days.every((d, i) => {
+    const j = (i + 1) % days.length
+    const adjacent = days.length > 1 && (d + 1) % 7 === days[j]
+    return !adjacent || !clashes(focus[i] as Focus, focus[j] as Focus)
+  })
+
+function permutations(t: Layout): Layout[] {
   if (t.length <= 1) return [t]
   const seen = new Set<Focus>()
   return t.flatMap((x, i) => {
@@ -139,19 +155,25 @@ function permutations(t: Template): Template[] {
 /** วางชนิดการฝึกลงในวันที่ผู้ใช้เลือก โดยกล้ามเนื้อมัดเดิมต้องเว้นอย่างน้อย 48 ชั่วโมง */
 export function layoutWeek(goal: GoalType, days: readonly number[]): { day: number; focus: Focus }[] {
   const sorted = [...days].sort((a, b) => a - b)
-  const n = sorted.length
-  const ok = (t: Template) =>
-    sorted.every((d, i) => {
-      const j = (i + 1) % n
-      const next = sorted[j] as number
-      const adjacent = n > 1 && (d + 1) % 7 === next
-      return !adjacent || !clashes(t[i] as Focus, t[j] as Focus)
-    })
-  for (const t of TEMPLATES[goal][n] ?? []) {
-    const found = permutations(t).find(ok)
+  for (const t of LAYOUTS[goal][sorted.length] ?? []) {
+    const found = permutations(t).find((x) => spaced(sorted, x))
     if (found) return sorted.map((day, i) => ({ day, focus: found[i] as Focus }))
   }
   throw new Error(`จัดวันฝึกไม่ได้: ${goal} ${sorted.join(',')}`)
+}
+
+/** วางแผนสำเร็จรูปลงในวันที่เลือก นับวันแรกของแผนจาก startDay คืน null ถ้าจำนวนวันไม่ตรงหรือวันติดกันจนกล้ามเนื้อไม่ได้พัก */
+export function layoutTemplate(t: PlanTemplate, days: readonly number[], startDay = 0): { day: number; focus: Focus; plan: TemplateDay }[] | null {
+  const sorted = [...new Set(days)].sort((a, b) => ((a - startDay + 7) % 7) - ((b - startDay + 7) % 7))
+  if (sorted.length !== t.days.length) return null
+  // ลองตามลำดับเดิมก่อน แล้วจึงสลับวัน
+  const found = permutations(t.days.map((d) => d.focus)).find((x) => spaced(sorted, x))
+  if (!found) return null
+  const left = [...t.days]
+  return sorted.map((day, i) => {
+    const plan = left.splice(left.findIndex((d) => d.focus === found[i]), 1)[0] as TemplateDay
+    return { day, focus: plan.focus, plan }
+  })
 }
 
 // ───────── เลือกท่า ─────────
@@ -258,6 +280,17 @@ const getExerciseOrNull = (id: string): Exercise | null => {
   }
 }
 
+/** ท่าตามแผนสำเร็จรูป ใช้ตัวเลือกแรกที่เหมาะกับผู้ใช้ ถ้าไม่มีเลยจึงให้กฎปกติเลือกแทน */
+function fromSlot(c: Ctx, [pattern, ...ids]: Slot, level: Level, used: ReadonlySet<string>, focus: Focus): Exercise | null {
+  for (const id of ids) {
+    const e = getExercise(id)
+    if (!used.has(id) && usable(e, c.fit, level) && readyFor(c, e)) return swapped(c, e, used)
+  }
+  const e = choose(c, pattern, level, used, 0)
+  // วันดันกับวันดึงอยู่ติดกัน วันดึงจึงต้องไม่ใช้ท่าที่ลงไหล่
+  return focus === 'pull' && e?.muscles.includes('shoulders') ? null : e
+}
+
 // ───────── จำนวนเซ็ต ครั้ง และเวลา ─────────
 
 const SEC_PER_REP = 4
@@ -306,15 +339,17 @@ function prescribe(c: Ctx, e: Exercise, phase: number, order: number, short: boo
 }
 
 /** เติมท่าตามลำดับความสำคัญจนเต็มเวลา โดยเริ่มจากสองเซ็ตทุกท่า แล้วจึงเพิ่มเซ็ต */
-function strengthItems(c: Ctx, focus: 'full' | 'upper' | 'lower', nth: number, phase: number, rotation: number, budget: number, lighter: boolean): Item[] {
-  const slots = (focus === 'upper' && c.goal === 'muscle' && c.level > 1 ? MUSCLE_UPPER : SLOTS[focus])[(nth % 2) as 0 | 1]
+function strengthItems(c: Ctx, focus: Focus, nth: number, phase: number, rotation: number, budget: number, lighter: boolean, moves?: readonly Slot[]): Item[] {
+  const auto = (focus === 'upper' && c.goal === 'muscle' && c.level > 1 ? MUSCLE_UPPER : SLOTS[focus === 'upper' || focus === 'lower' ? focus : 'full'])[(nth % 2) as 0 | 1]
+  const slots = moves ?? auto.map((p): Slot | [Pattern] => [p])
   const level = targetLevel(c, phase)
   const used = new Set<string>()
   const full: Item[] = []
   const items: Item[] = []
   let left = budget
   for (const [order, slot] of slots.entries()) {
-    const e = choose(c, slot, level, used, MAIN.has(slot) ? nth % 2 : (nth % 2) + rotation)
+    const pattern = slot[0]
+    const e = moves ? fromSlot(c, slot as Slot, level, used, focus) : choose(c, pattern, level, used, MAIN.has(pattern) ? nth % 2 : (nth % 2) + rotation)
     if (!e) continue
     const target = prescribe(c, e, phase, order, budget < 20 * 60)
     const base = { ...target, sets: Math.min(2, target.sets) }
@@ -373,7 +408,7 @@ function warmup(c: Ctx, minutes: number): Item[] {
 const STRETCHES = ['hip-flexor-stretch', 'hamstring-stretch', 'calf-stretch', 'chest-stretch', 'shoulder-stretch', 'childs-pose']
 
 function stretches(c: Ctx, minutes: number, focus: Focus): Item[] {
-  const order = focus === 'upper' ? [...STRETCHES.slice(3), ...STRETCHES.slice(0, 3)] : STRETCHES
+  const order = focus === 'upper' || focus === 'push' || focus === 'pull' ? [...STRETCHES.slice(3), ...STRETCHES.slice(0, 3)] : STRETCHES
   const list = order.map(getExercise).filter((e) => usable(e, c.fit, 1))
   const out: Item[] = []
   let left = minutes * 60
@@ -525,7 +560,10 @@ export interface PlanInput {
 export function buildProgram({ profile, permit, goal, swaps = {}, excluded = [] }: PlanInput): Program {
   const level = strengthLevel(profile.fitness)
   const c: Ctx = { goal: goal.type, profile, permit, fit: fitFor(profile, permit, excluded), level, swaps }
-  const layout = layoutWeek(goal.type, profile.setup.days)
+  const template = goal.template ? TEMPLATE_BY_ID.get(goal.template) : undefined
+  // เปลี่ยนวันฝึกจนใช้แผนสำเร็จรูปเดิมไม่ได้ ให้แอปจัดแผนตามเป้าหมายเดียวกันแทน
+  const own = template && template.goal === goal.type ? layoutTemplate(template, profile.setup.days, weekday(goal.startOn)) : null
+  const layout: { day: number; focus: Focus; plan?: TemplateDay }[] = own ?? layoutWeek(goal.type, profile.setup.days)
   const { warm, cool } = edges(profile.setup.minutes)
   const main = (profile.setup.minutes - warm - cool) * 60
   const count = (list: typeof layout, i: number) => list.slice(0, i).filter((x) => x.focus === list[i]?.focus).length
@@ -539,7 +577,7 @@ export function buildProgram({ profile, permit, goal, swaps = {}, excluded = [] 
     }
     if (d.focus === 'mobility') return { ...d, nth, balance: main * 0.4, cardio: 0 }
     const balance = permit.needsBalance || goal.type === 'mobility' ? Math.min(main * 0.25, 360) : 0
-    const share = cardioShare[goal.type] * (main - balance)
+    const share = (d.plan ? (d.plan.cardio ?? 0) : cardioShare[goal.type]) * (main - balance)
     return { ...d, nth, balance, cardio: share >= 5 * 60 ? share : 0 }
   })
   const slots: CardioSlot[] = shape.filter((s) => s.cardio > 0).map((s) => ({ budget: s.cardio / 60, day: s.focus === 'cardio', mayJog: s.focus === 'cardio' || !shape.some((x) => x.focus === 'cardio'), nth: s.nth }))
@@ -568,7 +606,7 @@ export function buildProgram({ profile, permit, goal, swaps = {}, excluded = [] 
       if (s.focus === 'mobility') {
         blocks.push({ type: 'strength', items: gentleItems(c, phase, s.nth, main * 0.4) })
       } else if (s.focus !== 'cardio') {
-        blocks.push({ type: 'strength', items: strengthItems(c, s.focus, s.nth, phase, rotation, main - s.balance - s.cardio, lighter) })
+        blocks.push({ type: 'strength', items: strengthItems(c, s.focus, s.nth, phase, rotation, main - s.balance - s.cardio, lighter, s.plan?.moves) })
       }
       if (cardio) blocks.push({ type: 'cardio', cardio })
       blocks.push({ type: 'cooldown', items: stretches(c, s.focus === 'mobility' ? cool + (main * 0.2) / 60 : cool, s.focus) })
@@ -578,7 +616,7 @@ export function buildProgram({ profile, permit, goal, swaps = {}, excluded = [] 
         week,
         weekday: s.day,
         focus: s.focus,
-        title: cardio && s.focus !== 'cardio' ? `${FOCUS_NAME[s.focus]}และคาร์ดิโอ` : FOCUS_NAME[s.focus],
+        title: s.plan ? `${s.plan.name}${cardio && s.focus !== 'cardio' ? ' และคาร์ดิโอ' : ''}` : cardio && s.focus !== 'cardio' ? `${FOCUS_NAME[s.focus]}และคาร์ดิโอ` : FOCUS_NAME[s.focus],
         blocks: kept,
         minutes: Math.ceil(kept.reduce((t, b) => t + blockSeconds(b), 0) / 60),
       }
@@ -586,12 +624,51 @@ export function buildProgram({ profile, permit, goal, swaps = {}, excluded = [] 
     return { index: week, phase: (block > 3 ? 4 : phase) as Week['phase'], lighter, sessions, aerobicMinutes: aerobic }
   })
 
-  return { goal, weeks, level, why: explain(c, layout.map((l) => l.focus), weeks) }
+  const why = explain(c, layout.map((l) => l.focus), weeks)
+  if (own && template) return { goal, weeks, level, template, why: [{ id: 'template', text: `ใช้โครงจากแผนสำเร็จรูป “${template.name}” แล้วปรับท่า จำนวนเซ็ต และความหนักตามผลประเมินของคุณ` }, ...why] }
+  if (template) return { goal, weeks, level, why: [{ id: 'templateDays', text: `แผนสำเร็จรูป “${template.name}” วางลงในวันที่เลือกไว้ตอนนี้ไม่ได้ แอปจึงจัดแผนตามเป้าหมายเดิมให้แทน` }, ...why] }
+  return { goal, weeks, level, why }
+}
+
+// ───────── แผนสำเร็จรูปกับผู้ใช้คนนี้ ─────────
+
+export type ChangeReason = 'gear' | 'health' | 'level' | 'excluded' | 'other'
+
+export interface TemplateFit {
+  ok: boolean
+  /** เหตุผลที่ยังใช้แผนนี้ไม่ได้ */
+  why?: string
+  /** ท่าที่เปลี่ยนจากที่ออกแบบไว้ to เป็น null คือตัดออก */
+  changes: { from: string; to: string | null; reason: ChangeReason }[]
+}
+
+/** ตรวจว่าแผนสำเร็จรูปเหมาะกับผู้ใช้หรือไม่ และต้องเปลี่ยนท่าไหนเพราะอะไร */
+export function checkTemplate(t: PlanTemplate, profile: Profile, permit: Permit, excluded: readonly string[] = []): TemplateFit {
+  const level = strengthLevel(profile.fitness)
+  const goal = goalOptions(profile.body, permit).find((o) => o.type === t.goal)
+  if (!goal?.ok) return { ok: false, why: goal?.why ?? 'เป้าหมายของแผนนี้ไม่เหมาะกับผลประเมินของคุณ', changes: [] }
+  if (t.level > 1 && needsEasy(permit)) return { ok: false, why: 'แผนนี้หนักกว่าระดับที่ผลประเมินของคุณแนะนำ เลือกแผนสำหรับเริ่มต้นก่อน', changes: [] }
+  if (level < t.level) return { ok: false, why: t.level === 3 ? 'แผนนี้เหมาะกับคนที่ฝึกกล้ามเนื้อสม่ำเสมอมาแล้ว เริ่มจากแผนที่เบากว่าก่อน แล้วค่อยกลับมา' : 'แผนนี้เหมาะกับคนที่เคยฝึกกล้ามเนื้อมาบ้าง เริ่มจากแผนสำหรับเริ่มต้นก่อน', changes: [] }
+
+  const c: Ctx = { goal: t.goal, profile, permit, fit: fitFor(profile, permit, excluded), level, swaps: {} }
+  const reason = (e: Exercise): ChangeReason => (!isSafe(e, c.fit) ? 'health' : c.fit.excluded.has(e.id) ? 'excluded' : !hasGear(e, c.fit.equipment) ? 'gear' : e.level > targetLevel(c, 1) || !readyFor(c, e) ? 'level' : 'other')
+  const changes = new Map<string, TemplateFit['changes'][number]>()
+  for (const d of t.days) {
+    const used = new Set<string>()
+    for (const slot of d.moves) {
+      const want = getExercise(slot[1])
+      const got = fromSlot(c, slot, targetLevel(c, 1), used, d.focus)
+      if (got) used.add(got.id)
+      if (got?.id !== want.id && !changes.has(want.id)) changes.set(want.id, { from: want.id, to: got?.id ?? null, reason: reason(want) })
+    }
+    if (d.moves.length > 0 && used.size < 2) return { ok: false, why: 'อุปกรณ์หรือสุขภาพตอนนี้ทำท่าในแผนนี้ได้น้อยเกินไป เลือกแผนอื่น หรือเพิ่มอุปกรณ์ในหน้าข้อมูลของฉัน', changes: [] }
+  }
+  return { ok: true, changes: [...changes.values()] }
 }
 
 function explain(c: Ctx, focus: Focus[], weeks: Week[]): Reason[] {
   const out: Reason[] = []
-  const lifts = focus.filter((f) => f === 'full' || f === 'upper' || f === 'lower').length
+  const lifts = focus.filter(isLift).length
   out.push({ id: 'spacing', text: `ฝึกกล้ามเนื้อ ${lifts} วันต่อสัปดาห์ จัดให้กล้ามเนื้อมัดเดิมได้พักอย่างน้อย 48 ชั่วโมง`, source: 'acsmFitt' })
   if (focus.includes('upper') && lifts === 2) {
     out.push({ id: 'once', text: 'วันที่เลือกติดกัน กล้ามเนื้อแต่ละส่วนจึงได้ฝึกแค่สัปดาห์ละครั้ง ถ้าเว้นวันให้ห่างกันได้ จะฝึกครบสองครั้งตามคำแนะนำ', source: 'who' })

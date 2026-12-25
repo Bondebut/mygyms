@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { getExercise } from '../../domain/exercises'
 import type { Item } from '../../domain/plan'
 import { clock } from '../describe'
-import { FigureDemo } from '../figure/Figure'
+import { Coach } from '../figure/Coach'
 import { Button, Meter, PageTitle } from '../kit'
 import { HowTo } from '../SessionDetail'
 import { buzz, useClock } from '../useClock'
@@ -49,7 +49,7 @@ export function Flow({ title, items, onDone, doneLabel }: { title: string; items
   return (
     <>
       <PageTitle focusKey={title}>{title}</PageTitle>
-      <FigureDemo key={beat.id} id={beat.id} name={e.name} />
+      <Coach key={beat.id} id={beat.id} name={e.name} />
       <div aria-live="polite">
         <h2 className="move-title">
           {e.name}

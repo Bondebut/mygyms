@@ -52,20 +52,27 @@ export function allowSound(): void {
   }
 }
 
-/** บอกว่าครบเวลา ทั้งสั่นและมีเสียงสั้นๆ เพราะ iPhone สั่นจากเว็บไม่ได้ */
-export function buzz(): void {
-  navigator.vibrate?.(200)
+function beep(hz: number, loud: number, sec: number): void {
   if (audio?.state !== 'running') return
   const t = audio.currentTime
   const tone = audio.createOscillator()
   const gain = audio.createGain()
-  tone.frequency.value = 880
+  tone.frequency.value = hz
   gain.gain.setValueAtTime(0.0001, t)
-  gain.gain.exponentialRampToValueAtTime(0.2, t + 0.02)
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35)
+  gain.gain.exponentialRampToValueAtTime(loud, t + 0.02)
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + sec)
   tone.connect(gain).connect(audio.destination)
   tone.start(t)
-  tone.stop(t + 0.4)
+  tone.stop(t + sec + 0.05)
+}
+
+/** เสียงเบาๆ เมื่อเปลี่ยนช่วงของท่า ช่วงออกแรงเสียงสูงกว่า */
+export const tick = (effort: boolean) => beep(effort ? 660 : 440, 0.08, 0.12)
+
+/** บอกว่าครบเวลา ทั้งสั่นและมีเสียงสั้นๆ เพราะ iPhone สั่นจากเว็บไม่ได้ */
+export function buzz(): void {
+  navigator.vibrate?.(200)
+  beep(880, 0.2, 0.35)
 }
 
 /** กันหน้าจอดับระหว่างฝึก ถ้าอุปกรณ์รองรับ */

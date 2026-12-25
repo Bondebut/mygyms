@@ -150,3 +150,41 @@ export function lerpPose(p: Pose, q: Pose, t: number): Pose {
     n: mix(p.n ?? 0, q.n ?? 0, t), arc: mix(p.arc ?? 0, q.arc ?? 0, t), ft: mix(p.ft ?? 0, q.ft ?? 0, t), bt: mix(p.bt ?? p.ft ?? 0, q.bt ?? q.ft ?? 0, t),
   }
 }
+
+const n1 = (v: number) => v.toFixed(1)
+
+/** แคปซูลเรียวสองปลาย ใช้วาดแขนขาและลำตัวให้มีเนื้อ */
+export function capsule(a: Pt, ra: number, b: Pt, rb: number): string {
+  const d = Math.hypot(b[0] - a[0], b[1] - a[1])
+  if (d <= Math.abs(ra - rb) + 0.01) {
+    const [c, r] = ra > rb ? [a, ra] : [b, rb]
+    return `M${n1(c[0] - r)} ${n1(c[1])}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`
+  }
+  const at = Math.atan2(b[1] - a[1], b[0] - a[0])
+  const phi = Math.acos((ra - rb) / d)
+  const on = (c: Pt, r: number, angle: number) => `${n1(c[0] + Math.cos(angle) * r)} ${n1(c[1] + Math.sin(angle) * r)}`
+  const wide = ra > rb ? 1 : 0
+  return `M${on(a, ra, at + phi)}L${on(b, rb, at + phi)}A${rb} ${rb} 0 ${1 - wide} 0 ${on(b, rb, at - phi)}L${on(a, ra, at - phi)}A${ra} ${ra} 0 ${wide} 0 ${on(a, ra, at + phi)}Z`
+}
+
+/** จุดบนเส้นจาก a ไป b แล้วเลื่อนออกด้านหน้าของร่างกาย */
+export function along(a: Pt, b: Pt, t: number, out = 0): Pt {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const l = Math.hypot(dx, dy) || 1
+  return [a[0] + dx * t + (dy / l) * out, a[1] + dy * t - (dx / l) * out]
+}
+
+const JOINTS: readonly ((k: Skeleton) => Pt)[] = [(k) => k.near.hand, (k) => k.near.ankle, (k) => k.near.knee, (k) => k.far.hand, (k) => k.far.ankle, (k) => k.hip, (k) => k.neck]
+
+/** เส้นทางของข้อต่อที่ขยับมากที่สุดจากท่าเริ่มไปท่าจบ ใช้วาดเส้นนำสายตา คืน null ถ้าเป็นท่าค้าง */
+export function leadPath(p: Pose, q: Pose): Pt[] | null {
+  const a = skeleton(p)
+  const b = skeleton(q)
+  const moved = JOINTS.map((j) => Math.hypot(j(b)[0] - j(a)[0], j(b)[1] - j(a)[1]))
+  const most = Math.max(...moved)
+  if (most < 5) return null
+  // เมื่อขยับพอกัน ให้ใช้มือหรือเท้าก่อนลำตัว
+  const joint = JOINTS[moved.findIndex((m) => m >= most * 0.85)] ?? JOINTS[0]
+  return joint ? Array.from({ length: 13 }, (_, i) => joint(skeleton(lerpPose(p, q, i / 12)))) : null
+}

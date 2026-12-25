@@ -58,7 +58,7 @@ export function Cardio({ cardio, body, permit, step, timer, onDone }: { cardio: 
     <>
       <PageTitle focusKey="cardio">{cardioText(cardio)}</PageTitle>
       <p className="soft">{cardioDetail(cardio)}</p>
-      <section className="rest">
+      <section className="rest sky">
         <h2 aria-live="polite">{over ? 'ครบเวลาแล้ว' : name}</h2>
         <p className="timer" role="timer">
           {over ? clock(0) : clock(left)}

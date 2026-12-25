@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { TEMPLATE_BY_ID } from './domain/templates'
 import { useView } from './state/derive'
 import { deleteBrokenCopy, loadStatus, useAppState, useSaved } from './state/store'
 import { Button, Icon, markOpened } from './ui/kit'
@@ -10,6 +11,7 @@ import { Plan } from './ui/pages/Plan'
 import { Progress } from './ui/pages/Progress'
 import { Result } from './ui/pages/Result'
 import { SessionPage, Stopped } from './ui/pages/Session'
+import { TemplatePage, Templates } from './ui/pages/Templates'
 import { Today } from './ui/pages/Today'
 import { Welcome } from './ui/pages/Welcome'
 import { useRoute, type Route } from './ui/route'
@@ -24,7 +26,7 @@ const NAV = [
 ] as const
 
 const TITLES: Record<Route, string> = {
-  today: 'วันนี้', plan: 'แผน', progress: 'ผลลัพธ์', me: 'ข้อมูลของฉัน', session: 'ฝึก', assess: 'แบบประเมิน', result: 'ผลประเมิน', goal: 'เป้าหมาย',
+  today: 'วันนี้', plan: 'แผน', progress: 'ผลลัพธ์', me: 'ข้อมูลของฉัน', session: 'ฝึก', assess: 'แบบประเมิน', result: 'ผลประเมิน', goal: 'เป้าหมาย', templates: 'แผนสำเร็จรูป',
 }
 
 export function App() {
@@ -115,7 +117,10 @@ export function App() {
     if (screening && screening.status !== 'ok') return <Gate key={screening.status} screening={screening} today={today} />
     if (!permit) return <Failed />
     if (name === 'result') return <Result profile={profile} permit={permit} hasGoal={state.goal !== null} />
-    if (name === 'goal' || !program || !fit || !start) return <GoalPage profile={profile} permit={permit} today={today} />
+    const template = TEMPLATE_BY_ID.get(arg)
+    if (name === 'goal') return <GoalPage key={arg} profile={profile} permit={permit} today={today} template={template} />
+    if (name === 'templates' && template) return <TemplatePage key={arg} template={template} profile={profile} permit={permit} today={today} />
+    if (name === 'templates' || !program || !fit || !start) return <Templates profile={profile} permit={permit} />
     const ready = { ...view, permit, program, fit, start }
     if (name === 'session') return <SessionPage view={ready} state={state} profile={profile} id={arg} />
     if (name === 'plan') return <Plan view={ready} />
@@ -129,8 +134,11 @@ export function App() {
       {banner}
       {!training && (
         <nav className="tabs" aria-label="เมนูหลัก">
+          <a className="brand" href="#today" aria-label="MyGyms หน้าวันนี้">
+            MyGyms
+          </a>
           {NAV.map((n) => (
-            <a key={n.name} href={`#${n.name}`} aria-current={name === n.name ? 'page' : undefined}>
+            <a key={n.name} href={`#${n.name}`} aria-current={name === n.name || (n.name === 'plan' && name === 'templates') ? 'page' : undefined}>
               <Icon name={n.name} />
               {n.label}
             </a>

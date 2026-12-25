@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { addDays, daysBetween, logDay } from '../domain/dates'
 import { buildProgram, lightSession, programStart, sessionDate, type Program, type Session } from '../domain/plan'
 import { earnVigorous } from '../domain/progression'
-import type { AppState, SessionLog } from '../domain/schema'
+import type { AppState, Goal, SessionLog, Setup } from '../domain/schema'
 import { screen, type Permit, type Screening } from '../domain/screening'
 import { fitFor, type Fit } from '../domain/select'
 import { finish, hasWork } from './actions'
@@ -68,6 +68,12 @@ export function settle(s: AppState, today: string): AppState {
   if (!s.active) return s
   const session = activeSession(derive(s, today), s.active)
   return session && hasWork(s.active) ? finish(s, session, { now: new Date().toISOString(), today, stopped: 'time', late: true }) : { ...s, active: null }
+}
+
+/** เริ่มแผนใหม่ setup คือวันและเวลาฝึกที่เลือกไว้กับแผนสำเร็จรูป */
+export function startPlan(s: AppState, today: string, goal: Goal, setup: Partial<Setup> = {}): AppState {
+  const next = settle(s, today)
+  return { ...next, goal, shiftDays: 0, profile: next.profile && { ...next.profile, setup: { ...next.profile.setup, ...setup } } }
 }
 
 /** จำนวนครั้งที่ฝึกเทียบกับแผน เปลี่ยนวันฝึกกลางแผนแล้วตัวเลขต้องไม่เกินทั้งหมด */

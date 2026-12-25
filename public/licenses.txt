@@ -1,7 +1,7 @@
 ฟอนต์และไลบรารีที่ใช้ในแอป / Fonts and libraries bundled with this app
 
-== Mitr ==
-Copyright (c) 2015, Cadson Demak (info@cadsondemak.com) Mitr-Light.ttf: Copyright (c) 2015, Cadson Demak (info@cadsondemak.com) Mitr-Regular.ttf: Copyright (c) 2015, Cadson Demak (info@cadsondemak.com) Mitr-Medium.ttf: Copyright (c) 2015, Cadson Demak (info@cadsondemak.com) Mitr-SemiBold.ttf: Copyright (c) 2015, Cadson Demak (info@cadsondemak.com) Mitr-Bold.ttf: Copyright (c) 2015, Cadson Demak (info@cadsondemak.com)
+== Anuphan ==
+Copyright 2019 The Anuphan Project Authors (https://github.com/cadsondemak/Anuphan)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -94,7 +94,6 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
-
 
 == IBM Plex Sans Thai Looped ==
 Copyright 2019 IBM Corp. All rights reserved. IBMPlexSansThaiLooped-ExtraLight.ttf: Copyright 2019 IBM Corp. All rights reserved. IBMPlexSansThaiLooped-Light.ttf: Copyright 2019 IBM Corp. All rights reserved. IBMPlexSansThaiLooped-Regular.ttf: Copyright 2019 IBM Corp. All rights reserved. IBMPlexSansThaiLooped-Medium.ttf: Copyright 2019 IBM Corp. All rights reserved. IBMPlexSansThaiLooped-SemiBold.ttf: Copyright 2019 IBM Corp. All rights reserved. IBMPlexSansThaiLooped-Bold.ttf: Copyright 2019 IBM Corp. All rights reserved.

@@ -36,7 +36,7 @@ export function Me({ state, today, update: appUpdate }: { state: AppState; today
   const [vitals, setVitals] = useState(false)
   const [doctor, setDoctor] = useState(false)
   return (
-    <main className="wrap stack">
+    <main className="wrap stack panels">
       <PageTitle>ข้อมูลของฉัน</PageTitle>
       {appUpdate}
 

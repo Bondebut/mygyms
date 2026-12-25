@@ -7,7 +7,7 @@ import type { AppState } from '../../domain/schema'
 import { finish, hasWork } from '../../state/actions'
 import { agenda, tally, type View } from '../../state/derive'
 import { update } from '../../state/store'
-import { FigureStill } from '../figure/Figure'
+import { Boards } from '../Cover'
 import { Button, Meter, PageTitle } from '../kit'
 import { go } from '../route'
 import { SessionDetail } from '../SessionDetail'
@@ -33,8 +33,8 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
   if (week < 1) {
     return (
       <main>
-        <header className="field-hero">
-          <div className="wrap">
+        <header className="sky">
+          <div className="wrap hero">
             <PageTitle>แผนเริ่มวัน{DAY_NAMES[weekday(start)]}ที่ {thaiDate(start)}</PageTitle>
             <p className="lead">ถ้าพร้อมแล้วเริ่มวันนี้ได้เลย สัปดาห์ที่ 1 จะนับจากวันนี้</p>
             <div className="actions">
@@ -50,8 +50,8 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
     const { done, total } = tally(view)
     return (
       <main>
-        <header className="field-hero">
-          <div className="wrap">
+        <header className="sky">
+          <div className="wrap hero">
             <PageTitle>จบแผน {program.weeks.length} สัปดาห์แล้ว</PageTitle>
             <p className="lead">
               ฝึกไป {done} จาก {total} ครั้ง ดูผลเทียบกับวันเริ่ม แล้วตั้งเป้าหมายรอบใหม่ได้เลย
@@ -76,32 +76,38 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
 
   const title = trainedToday || doneToday ? 'วันนี้ฝึกแล้ว พักให้เต็มที่' : session ? `วันนี้ฝึก${session.title}` : 'วันนี้เป็นวันพัก'
   const block = session ? mainMove(session) : undefined
-  const figures = block && block.type !== 'cardio' ? block.items.slice(0, 3).map((i) => i.exerciseId) : []
+  const moveCount = session?.blocks.reduce((n, b) => n + (b.type === 'strength' || b.type === 'balance' ? b.items.length : 0), 0) ?? 0
+  const figures = block && block.type !== 'cardio' ? block.items.slice(0, 2).map((i) => i.exerciseId) : []
 
   return (
     <main>
-      <header className="field-hero">
-        <div className="wrap">
+      <header className="sky">
+        <div className="wrap hero">
           <p className="when">
             วัน{DAY_NAMES[weekday(today)]}ที่ {thaiDate(today)} สัปดาห์ที่ {week} จาก {program.weeks.length}
           </p>
           <PageTitle>{title}</PageTitle>
-          {session && !doneToday && !trainedToday && <p className="lead">ใช้เวลาราว {session.minutes} นาที</p>}
           {(doneToday || trainedToday || !session) && plan.next && (
             <p className="lead">
               ครั้งต่อไป {plan.next.session.title} วัน{DAY_NAMES[weekday(plan.next.on)]}ที่ {thaiDate(plan.next.on)}
             </p>
           )}
-          <WeekBar week={current} done={view.done} now={session?.id ?? null} startDay={weekday(start)} />
-          {session && !doneToday && !trainedToday && (
-            <Button className="wide" onClick={() => go('session', session.id)}>
-              เริ่มฝึก
-            </Button>
-          )}
+          <div className="prompt">
+            <WeekBar week={current} done={view.done} now={session?.id ?? null} startDay={weekday(start)} center />
+            {session && !doneToday && !trainedToday && (
+              <div className="prompt-foot">
+                <ul className="tags" aria-label="การฝึกวันนี้">
+                  <li>{session.minutes} นาที</li>
+                  {moveCount > 0 && <li>{moveCount} ท่า</li>}
+                </ul>
+                <Button onClick={() => go('session', session.id)}>เริ่มฝึก</Button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      <div className="wrap stack">
+      <div className="wrap stack today">
         {!goalOk && (
           <section className="note">
             <h2>เป้าหมายนี้ไม่เหมาะกับคุณแล้ว</h2>
@@ -138,16 +144,23 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
           </section>
         )}
 
-        <GoalStrip view={view} state={state} />
+        <div className="duo">
+          <GoalStrip view={view} state={state} />
+          <section className="panel">
+            <h2>
+              สัปดาห์นี้คือช่วง{PHASE_NAME[current.phase]}
+              {current.lighter && ' แบบเบา'}
+            </h2>
+            <p>{current.lighter ? 'ลดจำนวนเซ็ตลงให้ร่างกายฟื้นตัว สัปดาห์หน้ากลับมาเท่าเดิม' : PHASE_TEXT[current.phase]}</p>
+          </section>
+        </div>
 
         {session && !doneToday && !trainedToday && (
-          <section>
+          <section className="panel">
             <h2>ในการฝึกครั้งนี้</h2>
             {figures.length > 0 && (
-              <div className="figure-row" aria-hidden="true">
-                {figures.map((f) => (
-                  <FigureStill key={f} id={f} />
-                ))}
+              <div className="wide">
+                <Boards tone={program.goal.type} ids={figures} />
               </div>
             )}
             <SessionDetail session={session} />
@@ -155,7 +168,7 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
         )}
 
         {missed.length > 0 && !trainedToday && (!session || doneToday) && (
-          <section>
+          <section className="panel">
             <h2>ฝึกชดเชยวันนี้ได้</h2>
             <p>ครั้งที่พลาดไปในสัปดาห์นี้ ไม่จำเป็นต้องทำให้ครบ</p>
             <ul className="links">
@@ -177,13 +190,6 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
           </section>
         )}
 
-        <section>
-          <h2>
-            สัปดาห์นี้คือช่วง{PHASE_NAME[current.phase]}
-            {current.lighter && ' แบบเบา'}
-          </h2>
-          <p>{current.lighter ? 'ลดจำนวนเซ็ตลงให้ร่างกายฟื้นตัว สัปดาห์หน้ากลับมาเท่าเดิม' : PHASE_TEXT[current.phase]}</p>
-        </section>
       </div>
     </main>
   )
@@ -202,7 +208,7 @@ function GoalStrip({ view, state }: { view: Ready; state: AppState }) {
   const o = goal.outcome
   if (!o || (!view.permit.weightTalkOk && (o.metric === 'weight' || o.metric === 'waist'))) {
     return (
-      <section className="strip">
+      <section className="panel strip">
         <h2>{GOAL_INFO[goal.type].name}</h2>
         <Meter value={done} max={total} label={`ฝึกแล้ว ${done} จาก ${total} ครั้ง`} />
         <p>
@@ -217,7 +223,7 @@ function GoalStrip({ view, state }: { view: Ready; state: AppState }) {
   const share = (now - o.from) / (o.to - o.from)
   const stale = last ? daysBetween(last.on, view.today) >= 14 : true
   return (
-    <section className="strip">
+    <section className="panel strip">
       <h2>{GOAL_INFO[goal.type].name}</h2>
       <Meter value={Math.max(0, share)} max={1} label={`${info.name} ตอนนี้ ${now} เป้าหมาย ${o.to} ${info.unit}`} />
       <p>

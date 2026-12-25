@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export const ROUTES = ['today', 'plan', 'progress', 'me', 'session', 'assess', 'result', 'goal'] as const
+export const ROUTES = ['today', 'plan', 'progress', 'me', 'session', 'assess', 'result', 'goal', 'templates'] as const
 export type Route = (typeof ROUTES)[number]
 
 /** ที่อยู่หน้าเป็น #ชื่อหน้า หรือ #ชื่อหน้า/ค่า */

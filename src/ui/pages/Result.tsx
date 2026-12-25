@@ -45,10 +45,10 @@ export function Result({ profile, permit, hasGoal }: { profile: Profile; permit:
   const later = permit.vigorousFromWeek !== null && permit.vigorousFromWeek > 1 ? permit.vigorousFromWeek : null
   const now = later === null ? permit.ceiling : 'moderate'
   return (
-    <main className="wrap narrow stack">
+    <main className="wrap stack panels">
       <PageTitle focusKey="result">ผลประเมินของคุณ</PageTitle>
 
-      <section className="verdict">
+      <section className="verdict sky">
         <p className="big">เริ่มออกกำลังกายได้ ที่ระดับ{INTENSITY_TEXT[now].name}</p>
         <p>
           ระดับนี้คือ{INTENSITY_TEXT[now].feel}
@@ -124,7 +124,7 @@ export function Result({ profile, permit, hasGoal }: { profile: Profile; permit:
       </section>
 
       <div className="actions">
-        {hasGoal ? <Button onClick={() => go('today')}>ไปที่แผนวันนี้</Button> : <Button onClick={() => go('goal')}>ตั้งเป้าหมาย</Button>}
+        {hasGoal ? <Button onClick={() => go('today')}>ไปที่แผนวันนี้</Button> : <Button onClick={() => go('templates')}>เลือกแผนฝึก</Button>}
       </div>
     </main>
   )

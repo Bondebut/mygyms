@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { getExercise } from '../domain/exercises'
 import type { Block, Item, Session } from '../domain/plan'
 import { cardioDetail, cardioText, itemText } from './describe'
-import { FigureDemo, FigureStill } from './figure/Figure'
+import { Coach } from './figure/Coach'
+import { FigureStill } from './figure/Figure'
 import { Dialog } from './kit'
 import { MUSCLE_TEXT } from './text'
 
@@ -59,7 +60,7 @@ export function SessionDetail({ session }: { session: Session }) {
       <Dialog open={show !== null} onClose={() => setShow(null)} title={show ? getExercise(show).name : ''}>
         {show && (
           <>
-            <FigureDemo id={show} name={getExercise(show).name} />
+            <Coach id={show} name={getExercise(show).name} />
             <HowTo id={show} />
             <button type="button" className="btn btn-plain" onClick={() => setShow(null)}>
               ปิด

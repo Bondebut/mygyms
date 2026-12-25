@@ -4,7 +4,7 @@ import { addDays } from '../domain/dates'
 import type { Session } from '../domain/plan'
 import type { AppState } from '../domain/schema'
 import { addMeasure, begin, finish, goStep, hasWork, hold, markPain, patchEntry, removeLog, removeMeasure, setCardio, setTimer, swapInSession, syncMeasures, withSwap } from './actions'
-import { agenda, derive, settle, tally } from './derive'
+import { agenda, derive, settle, startPlan, tally } from './derive'
 import { BROKEN_KEY, EMPTY, KEY, backupText, canWrite, load, mergeBackup, readBackup, save, wipe } from './storage'
 
 const NOW = `${TODAY}T03:00:00.000Z`
@@ -151,6 +151,39 @@ it('เปลี่ยนวันฝึกกลางแผน จำนวน
   const all = (v.program?.weeks ?? []).flatMap((w) => w.sessions.map((x) => ({ ...logs[0], id: x.id, sessionId: x.id, week: w.index }) as (typeof logs)[number]))
   const end = tally(derive({ ...fewer, logs: [...logs, ...all.filter((l) => !logs.some((x) => x.sessionId === l.sessionId))] }, TODAY))
   expect(end.done).toBeLessThanOrEqual(end.total)
+})
+
+describe('เปลี่ยนไปใช้แผนสำเร็จรูป', () => {
+  const later = addDays(TODAY, 21)
+  const goal = { ...goalOf('health'), startOn: later, template: 'home-start' }
+  it('ได้แผนของ template ตามวันและเวลาที่เลือก และไม่แตะข้อมูลสุขภาพ', () => {
+    const s = startPlan(ready, later, goal, { days: [1, 4], minutes: 30 })
+    expect(s.profile?.setup).toEqual({ ...ready.profile?.setup, days: [1, 4], minutes: 30 })
+    expect({ ...s.profile, setup: null }).toEqual({ ...ready.profile, setup: null })
+    const v = derive(s, later)
+    expect(v.week).toBe(1)
+    expect(v.program?.weeks[0]?.sessions.map((x) => x.weekday).toSorted()).toEqual([1, 4])
+  })
+  it('ประวัติเดิมอยู่ครบ แต่ไม่ถูกนับเป็นความคืบหน้าของแผนใหม่ และวันที่เคยเลื่อนถูกล้าง', () => {
+    const week = derive(ready, TODAY).program?.weeks[0]?.sessions ?? []
+    const logs = week.map((x) => ({ id: x.id, sessionId: x.id, week: 1, title: x.title, startedAt: NOW, minutes: 30, light: false, entries: [] }))
+    const s = startPlan({ ...ready, logs, shiftDays: 7 }, later, goal, { days: [1, 4] })
+    expect(s.logs).toEqual(logs)
+    expect(s.shiftDays).toBe(0)
+    expect(derive(s, later).done.size).toBe(0)
+  })
+  it('ฝึกค้างอยู่ เซ็ตที่บันทึกแล้วไม่หาย', () => {
+    const session = firstSession(ready)
+    const id = session.blocks.flatMap((b) => (b.type === 'strength' ? b.items : []))[0]?.exerciseId ?? ''
+    const open = patchEntry(begin(ready, session.id, false, NOW), id, (e) => ({ ...e, sets: [{ reps: 8 }] }), LATER)
+    const s = startPlan(open, TODAY, { ...goal, startOn: TODAY })
+    expect(s.active).toBeNull()
+    expect(s.logs).toHaveLength(1)
+  })
+  it('ตอบคัดกรองไม่ผ่าน เลือก template ก็ยังไม่มีแผน', () => {
+    const s = startPlan({ ...ready, profile: person({ health: { symptoms: ['chest'] } }) }, later, goal)
+    expect(derive(s, later).program).toBeNull()
+  })
 })
 
 describe('ค่าที่วัด', () => {
