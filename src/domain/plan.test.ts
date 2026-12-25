@@ -1,9 +1,9 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { REGULAR, TODAY, anyClearance, anyGoal, anyProfile, goalOf, permitOf, person } from '../testing/profiles'
+import { REGULAR, TODAY, anyGoal, anyProfile, anyUpTo, cleared, goalOf, permitOf, person } from '../testing/profiles'
 import { addDays, daysBetween, weekday } from './dates'
 import { getExercise } from './exercises'
-import { buildProgram, cardioSegments, clashes, layoutWeek, lightSession, lighterWeek, sessionDate, tooSoon, vigorousDone, weeklySets, type Block, type Program } from './plan'
+import { buildProgram, cardioChoice, cardioSegments, clashes, layoutWeek, lightSession, lighterWeek, retarget, sessionDate, tooSoon, vigorousDone, weeklySets, type Block, type Program } from './plan'
 import { GOALS, type Goal, type Profile } from './schema'
 import { screen, within, type Permit } from './screening'
 import { fitFor, isSafe, usable } from './select'
@@ -18,8 +18,8 @@ const allCardio = (p: Program) => p.weeks.flatMap((w) => w.sessions.flatMap((s) 
 async function forAnyPlan(test: (x: { profile: Profile; permit: Permit; goal: Goal; program: Program }) => void) {
   let checked = 0
   await fc.assert(
-    fc.property(anyProfile, anyGoal, anyClearance, (profile, goal, clearance) => {
-      const permit = screen({ profile, clearance, holdSince: null, today: TODAY })
+    fc.property(anyProfile, anyGoal, anyUpTo, (profile, goal, upTo) => {
+      const permit = screen({ profile, clearance: upTo && cleared(profile, upTo).clearance, holdSince: null, today: TODAY })
       if (permit.status !== 'ok') return
       checked++
       test({ profile, permit, goal, program: buildProgram({ profile, permit, goal }) })
@@ -203,6 +203,46 @@ describe('ปริมาณการฝึก', () => {
     const p = person({ setup: { modality: 'jog', days: [1, 2, 4, 6], minutes: 45 } })
     const jogs = allCardio(buildProgram({ profile: p, permit: permitOf(p), goal: goalOf('cardio') })).filter((c) => c.modality === 'jog')
     expect(Math.min(...jogs.map((c) => c.week))).toBe(7)
+  })
+  it('คนที่ฝึกสม่ำเสมออยู่แล้วเริ่มจากเวลาที่ทำอยู่จริง และนาทีวิ่งครั้งแรกไม่เกิน 10', () => {
+    const p = person({ fitness: { activeDays: 3, activeMinutes: 30, threeMonths: true, strength: 'some' }, setup: { modality: 'jog', days: [1, 2, 3, 4, 5, 6], minutes: 75 } })
+    const program = buildProgram({ profile: p, permit: permitOf(p), goal: goalOf('cardio') })
+    const first = program.weeks[0]?.sessions.flatMap((s) => s.blocks.flatMap((b) => (b.type === 'cardio' ? [b.cardio] : []))) ?? []
+    expect(first.reduce((t, c) => t + c.minutes, 0)).toBeLessThanOrEqual(p.setup.minutes * 6 * 0.4)
+    for (const c of first) if (c.modality === 'jog') expect(c.vigorousMinutes).toBeLessThanOrEqual(10)
+  })
+})
+
+describe('คาร์ดิโอที่ไม่เหมาะกับสุขภาพ', () => {
+  it('กระดูกบางหรือเจ็บหลังไม่ได้กรรเชียงบก ไหล่เจ็บไม่ได้ว่ายน้ำ และบอกเหตุผล', () => {
+    const gear = { equipment: ['rower' as const, 'pool' as const] }
+    for (const p of [
+      person({ health: { conditions: ['osteoporosis'] }, setup: { ...gear, modality: 'rower' } }),
+      person({ fitness: { limitations: [{ part: 'lowBack', now: true }] }, setup: { ...gear, modality: 'rower' } }),
+      person({ fitness: { limitations: [{ part: 'shoulder', now: true }] }, setup: { ...gear, modality: 'swim' } }),
+    ]) {
+      const permit = permitOf(p)
+      expect(cardioChoice(p, permit).modality).toBe('walk')
+      const program = buildProgram({ profile: p, permit, goal: goalOf('health') })
+      expect(allCardio(program).every((c) => c.modality === 'walk')).toBe(true)
+      expect(program.why.map((w) => w.id)).toContain('cardioSwap')
+    }
+  })
+  it('เสี่ยงหกล้มและเลือกจักรยาน ต้องบอกให้ใช้แบบอยู่กับที่', () => {
+    const p = person({ health: { falls: ['fell'] }, setup: { equipment: ['bike'], modality: 'bike' } })
+    expect(buildProgram({ profile: p, permit: permitOf(p), goal: goalOf('health') }).why.map((w) => w.id)).toContain('bikeFixed')
+  })
+})
+
+describe('เปลี่ยนท่าระหว่างฝึก', () => {
+  it('ท่านับครั้งกับท่าจับเวลาได้หน่วยของตัวเอง', () => {
+    const reps = { exerciseId: 'dead-bug', sets: 3, reps: [8, 12] as [number, number], reserve: 3, rest: 60 }
+    const held = retarget(reps, 'plank')
+    expect(held.seconds).toBeGreaterThan(0)
+    expect(held.reps).toBeUndefined()
+    const back = retarget(held, 'dead-bug')
+    expect(back.reps).toBeDefined()
+    expect(back.seconds).toBeUndefined()
   })
 })
 

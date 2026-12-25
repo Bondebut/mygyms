@@ -2,10 +2,11 @@ import { useState } from 'react'
 import type { Session } from '../../domain/plan'
 import type { Permit } from '../../domain/screening'
 import { MATERNITY_FLAG_TEXT, RED_FLAGS, RED_FLAG_TEXT, maternityFlags, preparations, readiness, type MaternityFlag, type RedFlag } from '../../domain/readiness'
-import { begin } from '../../state/actions'
+import { begin, hold } from '../../state/actions'
 import { update } from '../../state/store'
-import { Button, CheckGroup, PageTitle, RadioGroup } from '../kit'
+import { Button, CheckGroup, PageTitle, RadioGroup, focusFirstError } from '../kit'
 import { go } from '../route'
+import { allowSound } from '../useClock'
 
 /** ถามก่อนฝึกทุกครั้ง ใช้เวลาไม่ถึงครึ่งนาที */
 export function ReadinessCheck({ session, permit, today }: { session: Session; permit: Permit; today: string }) {
@@ -30,13 +31,19 @@ export function ReadinessCheck({ session, permit, today }: { session: Session; p
 
   const submit = () => {
     setTried(true)
-    if (!flags || !sick || !energy) return
+    if (!flags || !sick || !energy) {
+      focusFirstError()
+      return
+    }
     const r = readiness({ flags, sick: sick === 'yes', energy })
     if (r === 'stop') {
-      update((s) => ({ ...s, active: null, holdSince: today }))
+      update((s) => hold(s, today))
       go('session', 'stopped')
     } else if (r === 'rest') setResting(true)
-    else update((s) => begin(s, session.id, r === 'light', new Date().toISOString()))
+    else {
+      allowSound()
+      update((s) => begin(s, session.id, r === 'light', new Date().toISOString()))
+    }
   }
 
   return (

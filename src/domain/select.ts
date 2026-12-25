@@ -22,6 +22,12 @@ export function isSafe(e: Exercise, f: Pick<Fit, 'permit' | 'limitations'>): boo
 
 export const hasGear = (e: Exercise, equipment: ReadonlySet<Equipment>) => e.gear.some((set) => set.every((g) => equipment.has(g)))
 
+/** มีแต่ยางยืดสำหรับท่านี้ จึงไม่มีน้ำหนักเป็นกิโลกรัมให้ใส่ */
+export const bandOnly = (e: Exercise, f: Fit) => {
+  const sets = e.gear.filter((g) => g.every((x) => f.equipment.has(x)))
+  return e.loadable === true && sets.length > 0 && sets.every((g) => g.includes('band'))
+}
+
 export const usable = (e: Exercise, f: Fit, maxLevel: Level) =>
   e.level <= maxLevel && !f.excluded.has(e.id) && hasGear(e, f.equipment) && isSafe(e, f)
 

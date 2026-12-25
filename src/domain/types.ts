@@ -57,7 +57,6 @@ export type Trait =
   | 'supine' // นอนหงาย
   | 'prone' // นอนคว่ำ
   | 'inverted' // ศีรษะต่ำกว่าหัวใจ
-  | 'overhead' // ยกน้ำหนักเหนือศีรษะ
   | 'unsteady' // เสี่ยงเสียการทรงตัวถ้าไม่มีที่จับ
   | 'spinal-flexion' // งอหรือบิดหลังช่วงท้าย
   | 'static-hold' // เกร็งค้าง

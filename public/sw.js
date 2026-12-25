@@ -4,7 +4,8 @@ const PRECACHE = ['__PRECACHE__']
 const CACHE = `mygyms-${VERSION}`
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)))
+  // ขอไฟล์จากเซิร์ฟเวอร์ตรงๆ ถ้าได้หน้าเก่าจากแคชของเบราว์เซอร์ จะชี้ไปไฟล์ที่ไม่มีแล้ว
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })))))
 })
 
 self.addEventListener('activate', (event) => {
@@ -26,7 +27,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const key = request.mode === 'navigate' ? './index.html' : request
+      const key = request.mode === 'navigate' && !request.url.endsWith('.txt') ? './index.html' : request
       // ไฟล์ทุกตัวมีรหัสเนื้อหาในชื่อ จึงข้าม Vary ได้ ถ้าไม่ข้าม โฮสต์ที่ส่ง Vary: Origin จะทำให้เปิดแบบไม่มีเน็ตไม่ได้
       return (await cache.match(key, { ignoreSearch: true, ignoreVary: true })) ?? fetch(request)
     }),

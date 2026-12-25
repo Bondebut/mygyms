@@ -1,9 +1,9 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { TODAY, anyBody, permitOf, person } from '../testing/profiles'
+import { TODAY, anyBody, cleared, permitOf, person } from '../testing/profiles'
 import { bmi } from './assessment'
 import { addDays } from './dates'
-import { checkGoal, goalOptions, lossLimitPerWeek, lossTooFast, metricOptions, minHealthyWeight, suggestTarget } from './goals'
+import { checkGoal, goalOptions, lossLimitPerWeek, lossTooFast, metricOptions, minHealthyWeight, suggestTarget, testOk } from './goals'
 import { GOALS, type Goal } from './schema'
 
 const heavy = person({ body: { weightKg: 80 } })
@@ -30,7 +30,7 @@ describe('เป้าลดน้ำหนัก', () => {
       fc.property(anyBody, fc.integer({ min: 35, max: 160 }), fc.constantFrom(8 as const, 12 as const, 16 as const, 24 as const), (body, to, weeks) => {
         const { bp: _bp, restingHr: _hr, ...rest } = body
         const p = person({ body: rest })
-        const ok = permitOf(p)
+        const ok = permitOf(p, cleared(p, 'moderate'))
         if (!goalOptions(p.body, ok).find((o) => o.type === 'lose')?.ok) return
         const from = p.body.weightKg
         const r = checkGoal('lose', { metric: 'weight', from, to }, weeks, p.body, ok)
@@ -46,11 +46,11 @@ describe('เป้าลดน้ำหนัก', () => {
     )
   })
   it('ไม่เปิดให้เลือกเมื่อน้ำหนักปกติ เคยมีภาวะการกินผิดปกติ หรือเพิ่งคลอด', () => {
-    const can = (p: ReturnType<typeof person>, extra = {}) => goalOptions(p.body, permitOf(p, extra)).find((o) => o.type === 'lose')?.ok
+    const can = (p: ReturnType<typeof person>) => goalOptions(p.body, permitOf(p, cleared(p, 'moderate'))).find((o) => o.type === 'lose')?.ok
     expect(can(heavy)).toBe(true)
     expect(can(person({ body: { weightKg: 55 } }))).toBe(false)
     expect(can(person({ body: { weightKg: 80 }, health: { conditions: ['eatingDisorder'] } }))).toBe(false)
-    expect(can(person({ body: { weightKg: 80 }, health: { maternity: 'postpartum' } }), { clearance: { on: TODAY, upTo: 'moderate' } })).toBe(false)
+    expect(can(person({ body: { weightKg: 80 }, health: { maternity: 'postpartum' } }))).toBe(false)
   })
   it('ภาวะการกินผิดปกติทำให้ไม่มีตัววัดน้ำหนักหรือรอบเอวในทุกเป้าหมาย', () => {
     const p = person({ body: { weightKg: 80 }, health: { conditions: ['eatingDisorder'] } })
@@ -78,6 +78,18 @@ describe('เป้าอื่น', () => {
     expect(checkGoal('health', { metric: 'waist', from: 90, to: 95 }, 8, heavy.body, permit).verdict).toBe('no')
     expect(checkGoal('muscle', { metric: 'weight', from: 60, to: 70 }, 12, heavy.body, permit)).toMatchObject({ verdict: 'no', suggest: { to: 63 } })
   })
+})
+
+it('ส่วนที่ยังเจ็บอยู่ทำให้ทดสอบหรือตั้งเป้าด้วยท่านั้นไม่ได้ ส่วนที่หายแล้วทำได้', () => {
+  const sore = (part: 'knee' | 'shoulder' | 'lowBack' | 'ankle', now: boolean) => [{ part, now }]
+  expect(testOk('chairStand', permit, sore('knee', true))).toBe(false)
+  expect(testOk('chairStand', permit, sore('knee', false))).toBe(true)
+  expect(testOk('pushups', permit, sore('shoulder', true))).toBe(false)
+  expect(testOk('plank', permit, sore('lowBack', true))).toBe(false)
+  expect(testOk('singleLeg', permit, sore('ankle', true))).toBe(false)
+  expect(testOk('weight', permit, sore('knee', true))).toBe(true)
+  expect(metricOptions('strength', heavy.body, permit, sore('shoulder', true))).not.toContain('pushups')
+  expect(checkGoal('strength', { metric: 'pushups', from: 5, to: 8 }, 12, heavy.body, permit, sore('shoulder', true)).verdict).toBe('no')
 })
 
 describe('เตือนเมื่อน้ำหนักลดเร็ว', () => {

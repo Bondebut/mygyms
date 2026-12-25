@@ -1,13 +1,13 @@
-import type { CONDITIONS, FALLS, MEDS, Modality, SYMPTOMS, URGENT_SIGNS } from '../domain/schema'
-import type { Intensity } from '../domain/screening'
+import type { CONDITIONS, FALLS, MEDS, Modality, Profile, SYMPTOMS, URGENT_SIGNS } from '../domain/schema'
+import { healthFacts, type Intensity } from '../domain/screening'
 import type { Equipment, Limitation, Muscle } from '../domain/types'
 
 type Of<T extends readonly string[]> = Record<T[number], string>
 
 export const URGENT_TEXT: Of<typeof URGENT_SIGNS> = {
   chestNow: 'เจ็บแน่นหน้าอก หรือหายใจไม่ทันทั้งที่นั่งอยู่เฉยๆ',
-  stroke: 'หน้าเบี้ยว แขนขาอ่อนแรงข้างเดียว หรือพูดไม่ชัด ที่เพิ่งเป็น',
-  cauda: 'ชารอบก้นหรือขาหนีบ กลั้นปัสสาวะหรืออุจจาระไม่ได้ หรือขาอ่อนแรงขึ้นใหม่',
+  stroke: 'หน้าเบี้ยว แขนขาอ่อนแรงข้างเดียว หรือพูดไม่ชัดที่เพิ่งเป็น แม้ตอนนี้หายแล้ว',
+  cauda: 'อาการที่เพิ่งเริ่มเป็น ได้แก่ ชารอบก้นหรือขาหนีบ กลั้นปัสสาวะหรืออุจจาระไม่อยู่ หรือขาอ่อนแรง (ถ้าปัสสาวะเล็ดมานานแล้วไม่นับ)',
 }
 
 export const SYMPTOM_TEXT: Of<typeof SYMPTOMS> = {
@@ -17,29 +17,32 @@ export const SYMPTOM_TEXT: Of<typeof SYMPTOMS> = {
   orthopnea: 'นอนราบแล้วหายใจไม่สะดวก หรือตื่นกลางดึกเพราะหอบ',
   swelling: 'ข้อเท้าบวมทั้งสองข้าง',
   palpitations: 'ใจสั่น หรือหัวใจเต้นเร็วโดยไม่มีสาเหตุ',
-  claudication: 'ปวดน่องเป็นตะคริวเวลาเดิน พักแล้วหาย',
-  murmur: 'แพทย์เคยบอกว่ามีเสียงหัวใจผิดปกติ',
+  claudication: 'ปวดหรือตึงน่อง หรือเป็นตะคริวที่น่องเวลาเดิน แต่พักแล้วหาย',
+  murmur: 'แพทย์เคยบอกว่าเสียงหัวใจผิดปกติ ไม่ว่านานแค่ไหนแล้ว',
   fatigue: 'เหนื่อยกว่าเดิมมากเวลาทำงานบ้านหรือกิจวัตรปกติ',
 }
 
 export const CONDITION_TEXT: Of<typeof CONDITIONS> = {
-  heart: 'โรคหัวใจ หลอดเลือดสมอง หรือหลอดเลือดส่วนปลาย',
+  heart: 'โรคหัวใจ เส้นเลือดในสมองตีบหรือแตก (อัมพฤกษ์ อัมพาต) หรือเส้นเลือดที่ขาตีบ',
   diabetes: 'เบาหวาน',
   kidney: 'โรคไต',
   hypertension: 'ความดันโลหิตสูง',
   lung: 'หอบหืด ถุงลมโป่งพอง หรือโรคปอดอื่น',
   osteoporosis: 'กระดูกพรุนหรือกระดูกบาง',
   fracture: 'เคยกระดูกหักจากแรงเบาๆ หรือกระดูกสันหลังยุบ',
-  eatingDisorder: 'กำลังมีหรือเคยมีภาวะการกินผิดปกติ',
+  eatingDisorder: 'กำลังเป็นหรือเคยเป็นโรคการกินผิดปกติ เช่น อดอาหารจนผอมมาก หรือกินแล้วล้วงคออาเจียน',
   surgery: 'ผ่าตัดหรือกระดูกหักภายใน 3 เดือนนี้',
   otherLimit: 'โรคหรืออาการอื่นที่แพทย์บอกให้จำกัดการออกแรง',
   unsure: 'ไม่แน่ใจว่ามีโรคหัวใจ เบาหวาน หรือโรคไตหรือไม่',
 }
 
 export const MED_TEXT: Of<typeof MEDS> = {
-  heartRate: 'ยาที่ทำให้หัวใจเต้นช้าลง เช่น เบต้าบล็อกเกอร์',
-  glucoseLowering: 'อินซูลิน หรือยาเบาหวานที่ทำให้น้ำตาลต่ำได้',
+  heartRate: 'ยาหัวใจหรือยาความดันที่ทำให้หัวใจเต้นช้าลง เช่น อะทีโนลอล โพรพราโนลอล เมโทโพรลอล ถ้ากินยาหัวใจหรือยาความดันอยู่แต่ไม่แน่ใจ ให้เลือกข้อนี้',
+  glucoseLowering: 'อินซูลิน หรือยาเบาหวานที่ทำให้น้ำตาลต่ำได้ เช่น ไกลเบนคลาไมด์ ไกลพิไซด์ ถ้ากินยาเบาหวานอยู่แต่ไม่แน่ใจ ให้เลือกข้อนี้',
 }
+
+/** ชื่อสั้นสำหรับหน้าสรุป */
+export const MED_SHORT: Of<typeof MEDS> = { heartRate: 'ยาที่ทำให้หัวใจเต้นช้าลง', glucoseLowering: 'ยาที่ทำให้น้ำตาลต่ำได้' }
 
 export const FALL_TEXT: Of<typeof FALLS> = {
   serious: 'ใน 12 เดือนที่ผ่านมา ล้มจนบาดเจ็บ ล้มเกินหนึ่งครั้ง ลุกเองไม่ไหว หรือหมดสติก่อนล้ม',
@@ -101,4 +104,22 @@ export const MUSCLE_TEXT: Record<Muscle, string> = {
   biceps: 'หน้าแขน',
   triceps: 'หลังแขน',
   core: 'แกนกลาง',
+}
+
+/** เรื่องที่ควรบอกแพทย์ ตรงกับสิ่งที่คำอนุญาตจะครอบคลุม */
+export function factLines(p: Pick<Profile, 'body' | 'health'>): string[] {
+  const eating = p.health.conditions.includes('eatingDisorder')
+  const lines = healthFacts(p).map((f): string | null => {
+    const [kind = '', name = ''] = f.split(':')
+    if (kind === 'symptom') return SYMPTOM_TEXT[name as keyof typeof SYMPTOM_TEXT]
+    if (kind === 'condition') return CONDITION_TEXT[name as keyof typeof CONDITION_TEXT]
+    if (f === 'pregnant') return 'กำลังตั้งครรภ์'
+    if (f === 'postpartum') return 'คลอดมาไม่เกิน 1 ปี'
+    if (f === 'fallsSerious') return FALL_TEXT.serious
+    if (f === 'bp140' || f === 'bp160') return p.body.bp ? `ความดัน ${p.body.bp.sys}/${p.body.bp.dia}` : null
+    if (f === 'hr100') return `ชีพจรขณะพัก ${p.body.restingHr} ครั้งต่อนาที`
+    if (f === 'bmi16') return eating ? null : 'น้ำหนักน้อยกว่าเกณฑ์มาก'
+    return null
+  })
+  return [...new Set(lines.filter((x) => x !== null)), ...p.health.meds.map((m) => `ใช้${MED_SHORT[m]}`)]
 }

@@ -64,6 +64,52 @@ test('ฝึกจนจบ บันทึกผล และเห็นคว
   await axe(page, 'ผลลัพธ์')
 })
 
+test('แตะปุ่มบันทึกรัวๆ ได้เซ็ตเดียว และโฟกัสตามไปที่เวลาพัก', async ({ page }) => {
+  await open(page, seed(), '#today')
+  await start(page)
+  await button(page, /ข้าม แล้วเริ่มฝึก/).click()
+  const save = button(page, 'บันทึกเซ็ตที่ 1')
+  await save.click({ trial: true })
+  const box = await save.boundingBox()
+  if (!box) throw new Error('ไม่เห็นปุ่ม')
+  const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+  await tap()
+  await expect(page.getByRole('heading', { name: /^พัก/ })).toBeFocused()
+  await tap()
+  await tap()
+  expect((await stored(page))?.active).toMatchObject({ entries: [{ sets: [{}] }] })
+  await button(page, 'เริ่มเซ็ตต่อไป').click()
+  await expect(page.getByText(/เซ็ตที่ 2 จาก/)).toBeVisible()
+})
+
+test('โหลดหน้าใหม่ระหว่างคาร์ดิโอ เวลายังเดินต่อ', async ({ page }) => {
+  await open(page, seed(), '#today')
+  await start(page)
+  await button(page, /ข้าม แล้วเริ่มฝึก/).click()
+  while (await button(page, 'ข้ามท่านี้').isVisible()) await button(page, 'ข้ามท่านี้').click()
+  await button(page, 'เริ่มจับเวลา').click()
+  // เลื่อนเวลาเริ่มย้อนไป 8 นาที แทนการรอจริง
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('mygyms:v1') ?? '{}') as { active: { timer: { since: string } } }
+    s.active.timer.since = new Date(Date.now() - 480_000).toISOString()
+    localStorage.setItem('mygyms:v1', JSON.stringify(s))
+  })
+  await page.reload()
+  await button(page, 'จบคาร์ดิโอ').click()
+  await expect(page.getByRole('textbox', { name: /เวลาที่ทำจริง/ })).toHaveValue('8')
+})
+
+test('เจ็บระหว่างท่า จบการฝึกแล้วแผนไม่ใส่ท่านั้นอีก', async ({ page }) => {
+  await open(page, seed(), '#today')
+  await start(page)
+  await button(page, /ข้าม แล้วเริ่มฝึก/).click()
+  const move = await title(page).textContent()
+  await button(page, 'หยุดฝึก').click()
+  await expect(page.getByText(`แผนจะไม่ใส่${move ?? ''}อีก`)).toBeVisible()
+  await button(page, 'เจ็บข้อหรือกล้ามเนื้อ จบแค่นี้').click()
+  expect((await stored(page))?.excluded).toHaveLength(1)
+})
+
 test('แจ้งอาการระหว่างฝึก แผนถูกล็อกจนกว่าจะพบแพทย์', async ({ page }) => {
   await open(page, seed(), '#today')
   await start(page)

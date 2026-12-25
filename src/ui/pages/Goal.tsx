@@ -4,11 +4,12 @@ import { GOAL_INFO, METRIC_INFO, checkGoal, goalOptions, metricOptions, suggestT
 import type { Goal, GoalType, Metric, Profile } from '../../domain/schema'
 import type { Permit } from '../../domain/screening'
 import { addMeasure, newId } from '../../state/actions'
+import { settle } from '../../state/derive'
 import { update, useAppState } from '../../state/store'
-import { Button, NumberField, PageTitle, RadioGroup, SourceLink, parseNumber } from '../kit'
+import { Button, NumberField, PageTitle, RadioGroup, SourceLink, focusFirstError, parseNumber } from '../kit'
 import { go } from '../route'
 
-const VERDICT = { ok: 'ทำได้จริง', stretch: 'ท้าทาย', no: 'ยังตั้งไม่ได้' } as const
+const VERDICT = { ok: 'น่าจะทำได้', stretch: 'ท้าทาย', no: 'ยังตั้งไม่ได้' } as const
 
 export function GoalPage({ profile, permit, today }: { profile: Profile; permit: Permit; today: string }) {
   const { goal, measures } = useAppState()
@@ -16,17 +17,7 @@ export function GoalPage({ profile, permit, today }: { profile: Profile; permit:
   const allowed = (t: GoalType) => options.some((o) => o.type === t && o.ok)
   const [type, setType] = useState<GoalType | null>(goal && allowed(goal.type) ? goal.type : null)
   const [weeks, setWeeks] = useState<Goal['weeks']>(goal?.weeks ?? 12)
-  const [metric, setMetric] = useState<Metric | 'none'>('none')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [tried, setTried] = useState(false)
-
-  const metrics = type ? metricOptions(type, profile.body, permit) : []
-  const info = metric === 'none' ? null : METRIC_INFO[metric]
-  const a = parseNumber(from)
-  const b = parseNumber(to)
-  const check = type && metric !== 'none' && a !== null && b !== null ? checkGoal(type, { metric, from: a, to: b }, weeks, profile.body, permit) : null
-
+  const limits = profile.fitness.limitations
   const known = (m: Metric): string => {
     const last = measures.filter((x) => x.metric === m).toSorted((x, y) => y.on.localeCompare(x.on))[0]
     if (last) return String(last.value)
@@ -34,6 +25,19 @@ export function GoalPage({ profile, permit, today }: { profile: Profile; permit:
     if (m === 'waist' && profile.body.waistCm !== undefined) return String(profile.body.waistCm)
     return ''
   }
+  // เปิดมาแก้เป้าเดิม ต้องเห็นตัวเลขเดิม ไม่ใช่เริ่มจากว่าง
+  const [before] = useState(() => (type && goal?.outcome && metricOptions(type, profile.body, permit, limits).includes(goal.outcome.metric) ? goal.outcome : null))
+  const [metric, setMetric] = useState<Metric | 'none'>(before?.metric ?? 'none')
+  const [from, setFrom] = useState(before ? known(before.metric) : '')
+  const [to, setTo] = useState(before ? String(before.to) : '')
+  const [tried, setTried] = useState(false)
+
+  const metrics = type ? metricOptions(type, profile.body, permit, limits) : []
+  const info = metric === 'none' ? null : METRIC_INFO[metric]
+  const a = parseNumber(from)
+  const b = parseNumber(to)
+  const check = type && metric !== 'none' && a !== null && b !== null ? checkGoal(type, { metric, from: a, to: b }, weeks, profile.body, permit, limits) : null
+
   const propose = (m: Metric, start: string, w: number) => {
     const n = parseNumber(start)
     setTo(type && n !== null ? String(suggestTarget(type, m, n, w, profile.body)) : '')
@@ -49,11 +53,13 @@ export function GoalPage({ profile, permit, today }: { profile: Profile; permit:
 
   const save = () => {
     setTried(true)
-    if (!type) return
-    if (metric !== 'none' && (a === null || b === null || !check || check.verdict === 'no')) return
+    if (!type || (metric !== 'none' && (a === null || b === null || !check || check.verdict === 'no'))) {
+      focusFirstError()
+      return
+    }
     const outcome = metric !== 'none' && a !== null && b !== null ? { outcome: { metric, from: a, to: b } } : {}
     update((s) => {
-      const next = { ...s, goal: { type, weeks, startOn: today, ...outcome }, shiftDays: 0, active: null }
+      const next = { ...settle(s, today), goal: { type, weeks, startOn: today, ...outcome }, shiftDays: 0 }
       return metric !== 'none' && a !== null ? addMeasure(next, { id: newId(), on: today, metric, value: a }) : next
     })
     go('today')
@@ -110,7 +116,7 @@ export function GoalPage({ profile, permit, today }: { profile: Profile; permit:
                   }}
                   error={tried && a === null ? 'ใส่ค่าที่วัดได้ตอนนี้' : undefined}
                 />
-                <NumberField label="เป้าหมาย" unit={info.unit} decimal value={to} onChange={setTo} error={tried && b === null ? 'ใส่ค่าที่อยากได้' : undefined} />
+                <NumberField label="เป้าหมาย" unit={info.unit} decimal value={to} onChange={setTo} error={!tried ? undefined : b === null ? 'ใส่ค่าที่อยากได้' : check?.verdict === 'no' ? 'ปรับเป้าหมายตามคำแนะนำด้านล่างก่อน' : undefined} />
               </div>
               {info.test && a === null && <p className="note">ลองทดสอบแบบสบายๆ ก่อน ไม่ต้องฝืนจนสุด ถ้าเจ็บหรือเวียนหัวให้หยุด</p>}
               <div aria-live="polite">

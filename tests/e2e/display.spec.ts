@@ -33,13 +33,19 @@ test('จอกว้าง 320 พิกเซลไม่ต้องเลื
   }
 })
 
-test('ตัวอักษรขยาย 200% แล้วยังไม่ล้นจอ', async ({ page }) => {
-  await open(page, seed(), '#today')
-  await page.evaluate(() => document.documentElement.style.setProperty('font-size', '212.5%', 'important'))
-  for (const h of ['today', 'plan', 'me']) {
-    await page.goto(`/#${h}`)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), h).toBeLessThanOrEqual(0)
-  }
+test.describe('ตัวอักษรขยาย 200%', () => {
+  // โหมดมือถือของเบราว์เซอร์จำลองย่อหน้าให้เอง จึงมองไม่เห็นส่วนที่ล้นจอ
+  test.use({ isMobile: false, viewport: { width: 360, height: 740 } })
+  test('ไม่ล้นจอ แม้เปิดตารางและรายการทั้งหมด', async ({ page }) => {
+    await open(page, seed(), '#today')
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '212.5%', 'important'))
+    for (const h of PAGES) {
+      await page.goto(`/#${h}`)
+      await expect(title(page)).toBeVisible()
+      await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)))
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), h).toBeLessThanOrEqual(0)
+    }
+  })
 })
 
 test('ใช้คีย์บอร์ดอย่างเดียวเริ่มประเมินได้', async ({ page }) => {

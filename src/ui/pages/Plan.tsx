@@ -25,9 +25,6 @@ export function Plan({ view }: { view: View & { program: NonNullable<View['progr
 
       <section className="week">
         <div className="week-nav">
-          <Button tone="plain" onClick={() => setN(n - 1)} disabled={n <= 1} aria-label="สัปดาห์ก่อนหน้า">
-            ก่อนหน้า
-          </Button>
           <h2 aria-live="polite">
             สัปดาห์ {n}
             {n === view.week && ' (ตอนนี้)'}
@@ -36,6 +33,9 @@ export function Plan({ view }: { view: View & { program: NonNullable<View['progr
               {week.lighter && ' แบบเบา'}
             </span>
           </h2>
+          <Button tone="plain" onClick={() => setN(n - 1)} disabled={n <= 1} aria-label="สัปดาห์ก่อนหน้า">
+            ก่อนหน้า
+          </Button>
           <Button tone="plain" onClick={() => setN(n + 1)} disabled={n >= last} aria-label="สัปดาห์ถัดไป">
             ถัดไป
           </Button>

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { test as raw } from '@playwright/test'
 import { axe, button, expect, open, seed, stored, test, title } from './helpers'
 
 test('สำรอง ลบ แล้วนำเข้ากลับมาได้ครบ', async ({ page }) => {
@@ -36,6 +37,9 @@ test('ข้อมูลในเครื่องเสีย แอปยั�
   await page.goto('/')
   await expect(page.getByRole('alert')).toContainText('อ่านข้อมูลเดิมในเครื่องไม่ได้')
   expect(await page.evaluate(() => localStorage.getItem('mygyms:broken'))).toBe('{broken')
+  await axe(page, 'ข้อมูลเสีย')
+  await button(page, 'ลบสำเนาที่อ่านไม่ได้').click()
+  expect(await page.evaluate(() => localStorage.getItem('mygyms:broken'))).toBeNull()
 })
 
 test('แก้วันฝึกแล้วแผนเปลี่ยนทันที และแก้เพศแล้วต้องตอบเรื่องตั้งครรภ์', async ({ page }) => {
@@ -48,8 +52,34 @@ test('แก้วันฝึกแล้วแผนเปลี่ยนท�
   await button(page, 'แก้ตัวคุณ').click()
   await page.getByText('หญิง', { exact: true }).click()
   await button(page, 'บันทึกคำตอบ').click()
-  await expect(title(page)).toHaveText('โรคประจำตัวและยา')
+  await expect(title(page)).toHaveText('สุขภาพและยาที่ใช้')
   expect((await stored(page))?.profile.body.sex).toBe('male')
+})
+
+test('ลบค่าที่วัดและบันทึกที่ผิดได้ หลังยืนยัน', async ({ page }) => {
+  await open(page, seed(), '#progress')
+  await page.getByText('ลบค่าที่บันทึกผิด').first().click()
+  await button(page, /^ลบ น้ำหนักตัว 67 /).click()
+  await axe(page, 'ยืนยันลบค่าที่วัด')
+  await page.getByRole('dialog').getByRole('button', { name: 'ลบ', exact: true }).click()
+  const s = await stored(page)
+  expect(s?.measures).toHaveLength(2)
+  expect(s?.profile.body.weightKg).toBe(67.4)
+  await button(page, /^ลบ ทั้งตัว/).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ไม่ลบ' }).click()
+  expect((await stored(page))?.logs).toHaveLength(3)
+})
+
+raw('หน้าจอพังแล้วยังบันทึกไฟล์สำรองได้', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Array.prototype, 'toReversed', { value: undefined })
+  })
+  await open(page, seed(), '#progress')
+  await expect(title(page)).toHaveText('แอปทำงานผิดพลาด')
+  const [file] = await Promise.all([page.waitForEvent('download'), button(page, 'บันทึกไฟล์สำรอง').click()])
+  expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toMatchObject({ app: 'mygyms' })
+  await button(page, 'กลับหน้าแรก').click()
+  await expect(title(page)).toContainText('วันนี้')
 })
 
 test('ใช้งานได้ตอนไม่มีเน็ต', async ({ page, context }) => {
@@ -63,4 +93,6 @@ test('ใช้งานได้ตอนไม่มีเน็ต', async ({
   await expect(title(page)).toContainText('วันนี้')
   await page.getByRole('link', { name: 'แผน' }).click()
   await expect(title(page)).toContainText('แผน 12 สัปดาห์')
+  await page.goto('/licenses.txt')
+  await expect(page.getByText('MIT License').first()).toBeVisible()
 })

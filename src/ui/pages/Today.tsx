@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { DAY_NAMES, daysBetween, thaiDate, weekday } from '../../domain/dates'
+import { DAY_NAMES, daysBetween, logDay, thaiDate, weekday } from '../../domain/dates'
 import { GOAL_INFO, METRIC_INFO, goalOptions, lossTooFast } from '../../domain/goals'
 import { PHASE_NAME, lightSession, sessionDate, tooSoon, type Session } from '../../domain/plan'
 import { comeback } from '../../domain/progression'
 import type { AppState } from '../../domain/schema'
 import { finish, hasWork } from '../../state/actions'
-import { agenda, logDay, type View } from '../../state/derive'
+import { agenda, tally, type View } from '../../state/derive'
 import { update } from '../../state/store'
 import { FigureStill } from '../figure/Figure'
 import { Button, Meter, PageTitle } from '../kit'
@@ -30,15 +30,31 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
 
   if (state.active) return <Resume state={state} view={view} />
 
+  if (week < 1) {
+    return (
+      <main>
+        <header className="field-hero">
+          <div className="wrap">
+            <PageTitle>แผนเริ่มวัน{DAY_NAMES[weekday(start)]}ที่ {thaiDate(start)}</PageTitle>
+            <p className="lead">ถ้าพร้อมแล้วเริ่มวันนี้ได้เลย สัปดาห์ที่ 1 จะนับจากวันนี้</p>
+            <div className="actions">
+              <Button onClick={() => update((s) => (s.goal ? { ...s, goal: { ...s.goal, startOn: today }, shiftDays: 0 } : s))}>เริ่มวันนี้</Button>
+            </div>
+          </div>
+        </header>
+      </main>
+    )
+  }
+
   if (!current) {
-    const total = program.weeks.flatMap((w) => w.sessions).length
+    const { done, total } = tally(view)
     return (
       <main>
         <header className="field-hero">
           <div className="wrap">
             <PageTitle>จบแผน {program.weeks.length} สัปดาห์แล้ว</PageTitle>
             <p className="lead">
-              ฝึกครบ {view.done.size} จาก {total} ครั้ง ดูผลเทียบกับวันเริ่ม แล้วตั้งเป้าหมายรอบใหม่ได้เลย
+              ฝึกไป {done} จาก {total} ครั้ง ดูผลเทียบกับวันเริ่ม แล้วตั้งเป้าหมายรอบใหม่ได้เลย
             </p>
             <div className="actions">
               <Button onClick={() => go('goal')}>ตั้งเป้าหมายใหม่</Button>
@@ -52,7 +68,7 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
     )
   }
 
-  const back = skipBack ? null : comeback(state.logs, today, week, logDay, start)
+  const back = skipBack ? null : comeback(state.logs, today, week, program.goal.startOn, start)
   const session = plan.today
   const doneToday = session !== null && view.done.has(session.id)
   const clash = session && !doneToday ? tooSoon(session, recent.flatMap((l) => l.entries.map((e) => e.exerciseId))) : []
@@ -103,7 +119,7 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
         )}
         {back && (
           <section className="note">
-            <h2>ยินดีต้อนรับกลับมา</h2>
+            <h2>{back.days === null ? 'ยังไม่ได้เริ่มแผนนี้' : 'ยินดีต้อนรับกลับมา'}</h2>
             <p>{back.text}</p>
             <div className="actions">
               <Button tone="plain" onClick={() => update((s) => ({ ...s, shiftDays: s.shiftDays + (week - back.week) * 7 }))}>
@@ -176,21 +192,21 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
 const PHASE_TEXT: Record<1 | 2 | 3 | 4, string> = {
   1: 'เน้นท่าให้ถูกและให้ข้อต่อได้ปรับตัว ยังไม่ต้องรีบเพิ่มน้ำหนัก',
   2: 'เพิ่มจำนวนเซ็ตหรือเวลาทีละน้อย เมื่อทำของเดิมได้ครบ',
-  3: 'ท่าหลักมีเซ็ตมากขึ้น เพิ่มความหนักเมื่อทำครบช่วงบนสองครั้งติดกัน',
+  3: 'ท่าหลักมีเซ็ตมากขึ้น เพิ่มความหนักเมื่อทำได้จำนวนครั้งสูงสุดที่กำหนดในการฝึกสองครั้งติดกัน',
   4: 'สลับท่าเสริมไม่ให้ซ้ำเดิม และรักษาความหนักที่ทำได้ไว้',
 }
 
 function GoalStrip({ view, state }: { view: Ready; state: AppState }) {
   const { goal } = view.program
-  const total = view.program.weeks.flatMap((w) => w.sessions).length
+  const { done, total } = tally(view)
   const o = goal.outcome
   if (!o || (!view.permit.weightTalkOk && (o.metric === 'weight' || o.metric === 'waist'))) {
     return (
       <section className="strip">
         <h2>{GOAL_INFO[goal.type].name}</h2>
-        <Meter value={view.done.size} max={total} label={`ฝึกแล้ว ${view.done.size} จาก ${total} ครั้ง`} />
+        <Meter value={done} max={total} label={`ฝึกแล้ว ${done} จาก ${total} ครั้ง`} />
         <p>
-          ฝึกแล้ว {view.done.size} จาก {total} ครั้ง
+          ฝึกแล้ว {done} จาก {total} ครั้ง
         </p>
       </section>
     )
@@ -205,7 +221,7 @@ function GoalStrip({ view, state }: { view: Ready; state: AppState }) {
       <h2>{GOAL_INFO[goal.type].name}</h2>
       <Meter value={Math.max(0, share)} max={1} label={`${info.name} ตอนนี้ ${now} เป้าหมาย ${o.to} ${info.unit}`} />
       <p>
-        {info.name}ตอนนี้ {now} {info.unit} จากเป้า {o.to} {info.unit}
+        {info.name}ตอนนี้ {now} {info.unit} เป้าหมาย {o.to} {info.unit}
       </p>
       {stale && (
         <Button tone="plain" onClick={() => go('progress')}>
@@ -216,21 +232,27 @@ function GoalStrip({ view, state }: { view: Ready; state: AppState }) {
   )
 }
 
+/** ค้างนานกว่านี้ต้องเริ่มใหม่และตอบความพร้อมอีกครั้ง */
+const RESUME_HOURS = 4
+
 function Resume({ state, view }: { state: AppState; view: Ready }) {
   const a = state.active
   const session = view.program.weeks.flatMap((w) => w.sessions).find((s) => s.id === a?.sessionId)
+  const [now] = useState(() => Date.now())
   if (!a) return null
-  const old = logDay(a) !== view.today
+  // ข้ามเที่ยงคืนไม่เป็นไร แต่ทิ้งไว้หลายชั่วโมงแล้วความพร้อมที่ตอบไว้ใช้ไม่ได้
+  const old = now - Date.parse(a.touchedAt ?? a.startedAt) > RESUME_HOURS * 3_600_000
   return (
     <main className="wrap narrow stack">
       <PageTitle>มีการฝึกที่ยังไม่จบ</PageTitle>
       <p>
         {session?.title ?? 'การฝึก'} เริ่มเมื่อ {thaiDate(logDay(a))}
       </p>
+      {old && <p className="soft">ค้างไว้เกิน {RESUME_HOURS} ชั่วโมงแล้ว ร่างกายเย็นลงและความพร้อมอาจเปลี่ยนไป จึงต้องเริ่มการฝึกใหม่</p>}
       <div className="actions column">
         {session && !old && <Button onClick={() => go('session', session.id)}>ฝึกต่อ</Button>}
         {session && hasWork(a) && (
-          <Button tone="plain" onClick={() => update((s) => finish(s, a.light ? lightSession(session) : session, { now: new Date().toISOString(), today: view.today, stopped: 'time' }))}>
+          <Button tone="plain" onClick={() => update((s) => finish(s, a.light ? lightSession(session) : session, { now: new Date().toISOString(), today: view.today, stopped: 'time', late: true }))}>
             บันทึกเท่าที่ทำไปแล้ว
           </Button>
         )}

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { TODAY, goalOf, person } from '../testing/profiles'
+import { TODAY, cleared, goalOf, person } from '../testing/profiles'
 import { addDays } from '../domain/dates'
 import type { Session } from '../domain/plan'
 import type { AppState } from '../domain/schema'
-import { addMeasure, begin, finish, goStep, hasWork, patchEntry, setCardio, swapInSession, withSwap } from './actions'
-import { agenda, derive } from './derive'
-import { BROKEN_KEY, EMPTY, KEY, backupText, load, readBackup, save, wipe } from './storage'
+import { addMeasure, begin, finish, goStep, hasWork, hold, markPain, patchEntry, removeLog, removeMeasure, setCardio, setTimer, swapInSession, syncMeasures, withSwap } from './actions'
+import { agenda, derive, settle, tally } from './derive'
+import { BROKEN_KEY, EMPTY, KEY, backupText, canWrite, load, mergeBackup, readBackup, save, wipe } from './storage'
 
 const NOW = `${TODAY}T03:00:00.000Z`
 const LATER = `${TODAY}T03:40:00.000Z`
@@ -76,7 +76,20 @@ describe('ฝึกหนึ่งครั้ง', () => {
     expect(s.logs).toHaveLength(1)
     expect(derive(s, TODAY).screening?.status).toBe('clearance')
     expect(derive(s, TODAY).program).toBeNull()
-    expect(derive({ ...s, clearance: { on: addDays(TODAY, 1), upTo: 'moderate' } }, addDays(TODAY, 1)).program).not.toBeNull()
+    expect(derive({ ...s, ...cleared(person(), 'moderate', addDays(TODAY, 1)) }, addDays(TODAY, 1)).program).not.toBeNull()
+  })
+  it('คำอนุญาตที่ลงวันเดียวกันก่อนมีอาการใช้ปลดล็อกไม่ได้', () => {
+    const had = { ...started, ...cleared(person(), 'vigorous') }
+    const s = finish(had, session, { now: LATER, today: TODAY, stopped: 'symptom' })
+    expect(s.clearance).toBeNull()
+    expect(derive(s, TODAY).screening?.status).toBe('clearance')
+    expect(hold(had, TODAY)).toMatchObject({ clearance: null, holdSince: TODAY, active: null })
+    // พบแพทย์หลังมีอาการในวันเดียวกัน ยืนยันใหม่ได้
+    expect(derive({ ...s, ...cleared(person(), 'moderate') }, TODAY).program).not.toBeNull()
+  })
+  it('จบเพราะเจ็บระหว่างท่าไหน ท่านั้นไม่กลับมาในแผน แม้ยังไม่ได้บันทึกเซ็ต', () => {
+    const s = finish(markPain(started, id), session, { now: LATER, today: TODAY, stopped: 'pain' })
+    expect(s.excluded).toEqual([id])
   })
   it('ท่าที่เจ็บเกิน 3 ไม่กลับมาในแผนอีก', () => {
     const hurt = patchEntry(withSet, id, (e) => ({ ...e, pain: 4 }))
@@ -106,7 +119,65 @@ it('เปลี่ยนท่ากลับไปกลับมาแล้�
   expect(withSwap({ a: 'b' }, 'a', 'a')).toEqual({})
 })
 
+describe('แก้ข้อมูลตอนฝึกค้างอยู่', () => {
+  const session = firstSession(ready)
+  const id = session.blocks.flatMap((b) => (b.type === 'strength' ? b.items : []))[0]?.exerciseId ?? ''
+  const open = begin(ready, session.id, false, NOW)
+  it('เซ็ตที่บันทึกไปแล้วไม่หาย และเวลานับถึงเซ็ตสุดท้าย', () => {
+    const s = settle(patchEntry(open, id, (e) => ({ ...e, sets: [{ reps: 10 }] }), `${TODAY}T03:15:00.000Z`), TODAY)
+    expect(s.active).toBeNull()
+    expect(s.logs).toHaveLength(1)
+    expect(s.logs[0]).toMatchObject({ minutes: 15, stopped: 'time' })
+  })
+  it('ยังไม่ได้ทำอะไรก็ปิดเฉยๆ และไม่มีการฝึกค้างก็ไม่เปลี่ยนอะไร', () => {
+    expect(settle(open, TODAY)).toEqual({ ...open, active: null })
+    expect(settle(ready, TODAY)).toBe(ready)
+  })
+  it('นาฬิกาคาร์ดิโออยู่กับการฝึก และหายไปเมื่อบันทึกนาทีแล้ว', () => {
+    const t = setTimer(open, { step: 3, done: 60, since: NOW })
+    expect(t.active?.timer).toEqual({ step: 3, done: 60, since: NOW })
+    expect(setCardio(t, 10).active).not.toHaveProperty('timer')
+  })
+})
+
+it('เปลี่ยนวันฝึกกลางแผน จำนวนที่ทำแล้วไม่เกินจำนวนทั้งหมด', () => {
+  const week = derive(ready, TODAY).program?.weeks[0]?.sessions ?? []
+  const logs = week.map((x) => ({ id: x.id, sessionId: x.id, week: 1, title: x.title, startedAt: NOW, minutes: 30, light: false, entries: [] }))
+  const fewer = { ...ready, logs, profile: person({ setup: { days: [2, 4] } }) }
+  const v = derive(fewer, TODAY)
+  const t = tally(v)
+  expect(t.done).toBe(week.length)
+  expect(t.total).toBeGreaterThanOrEqual((v.program?.weeks.length ?? 0) * 2)
+  const all = (v.program?.weeks ?? []).flatMap((w) => w.sessions.map((x) => ({ ...logs[0], id: x.id, sessionId: x.id, week: w.index }) as (typeof logs)[number]))
+  const end = tally(derive({ ...fewer, logs: [...logs, ...all.filter((l) => !logs.some((x) => x.sessionId === l.sessionId))] }, TODAY))
+  expect(end.done).toBeLessThanOrEqual(end.total)
+})
+
 describe('ค่าที่วัด', () => {
+  it('ลบค่าที่ใส่ผิดแล้วค่าก่อนหน้ากลับมาใช้คัดกรอง', () => {
+    const at = (day: number, value: number) => ({ id: `${day}`, on: addDays(TODAY, day), metric: 'weight' as const, value })
+    const s = addMeasure(addMeasure(ready, at(-7, 61)), at(0, 16))
+    expect(s.profile?.body.weightKg).toBe(16)
+    const back = removeMeasure(s, '0')
+    expect(back.profile?.body.weightKg).toBe(61)
+    expect(back.measures).toHaveLength(1)
+    expect(removeMeasure(back, 'ไม่มี')).toBe(back)
+  })
+  it('แก้น้ำหนักในแบบประเมินแล้วกราฟได้ค่าใหม่ ยกเว้นผู้ที่แอปไม่พูดเรื่องน้ำหนัก', () => {
+    const before = person()
+    const after = { ...ready, profile: person({ body: { weightKg: 58 } }) }
+    expect(syncMeasures(after, before, TODAY).measures).toMatchObject([{ metric: 'weight', value: 58, on: TODAY }])
+    expect(syncMeasures(ready, before, TODAY)).toBe(ready)
+    const quiet = { ...ready, profile: person({ body: { weightKg: 58 }, health: { conditions: ['eatingDisorder'] } }) }
+    expect(syncMeasures(quiet, before, TODAY).measures).toEqual([])
+  })
+  it('ลบบันทึกการฝึกแล้วการพักแผนเพราะมีอาการยังอยู่', () => {
+    const session = firstSession(ready)
+    const s = finish(begin(ready, session.id, false, NOW), session, { now: LATER, today: TODAY, stopped: 'symptom' })
+    const cut = removeLog(s, s.logs[0]?.id ?? '')
+    expect(cut.logs).toEqual([])
+    expect(cut.holdSince).toBe(TODAY)
+  })
   it('น้ำหนักใหม่มีผลกับการคัดกรอง ค่าย้อนหลังไม่ทับค่าล่าสุด และวันเดียวกันเก็บค่าเดียว', () => {
     const m = (on: string, value: number) => ({ id: on, on, metric: 'weight' as const, value })
     let s = addMeasure(ready, m(TODAY, 58))
@@ -136,16 +207,33 @@ describe('เก็บข้อมูล', () => {
     const full = { ...memory(), setItem: () => { throw new Error('QuotaExceeded') } }
     expect(save(full, ready)).toBe(false)
     expect(load(null).status).toBe('unavailable')
+    expect(canWrite(full)).toBe(false)
+    expect(canWrite(null)).toBe(false)
+    expect(canWrite(memory())).toBe(true)
   })
 })
 
 describe('ไฟล์สำรอง', () => {
   it('ส่งออกแล้วนำเข้าได้ แต่ไม่รับคำยืนยันจากแพทย์มาด้วย', () => {
-    const r = readBackup(backupText({ ...ready, clearance: { on: TODAY, upTo: 'vigorous' }, holdSince: TODAY }, NOW))
+    const r = readBackup(backupText({ ...ready, ...cleared(person(), 'vigorous'), holdSince: TODAY }, NOW))
     if (!r.ok) throw new Error(r.error)
     expect(r.state.clearance).toBeNull()
     expect(r.state.holdSince).toBe(TODAY)
     expect(r.state.profile).toEqual(ready.profile)
+  })
+  it('นำเข้าไฟล์เก่าแล้วการพักแผนเพราะมีอาการไม่หายไป', () => {
+    const old = { ...ready, consentAt: '2026-01-01T00:00:00.000Z', holdSince: null }
+    const held = { ...ready, holdSince: TODAY }
+    expect(mergeBackup(held, old)).toMatchObject({ holdSince: TODAY, consentAt: NOW })
+    expect(mergeBackup(held, { ...old, holdSince: addDays(TODAY, -30) }).holdSince).toBe(TODAY)
+    expect(mergeBackup(ready, held).holdSince).toBe(TODAY)
+    expect(mergeBackup(ready, old).holdSince).toBeNull()
+    expect(mergeBackup({ ...held, excluded: ['plank'] }, { ...old, excluded: ['pushup'] }).excluded).toEqual(['plank', 'pushup'])
+  })
+  it('ไม่รับไฟล์ที่มีวันที่ผิดปกติ', () => {
+    const far = { ...ready, measures: [{ id: 'x', on: '9999-01-01', metric: 'weight' as const, value: 60 }] }
+    expect(readBackup(backupText(far, NOW)).ok).toBe(false)
+    expect(readBackup(backupText({ ...ready, goal: { ...goalOf('health'), startOn: '0001-01-01' } }, NOW)).ok).toBe(false)
   })
   it('ไม่รับไฟล์อื่น ไฟล์ที่ถูกแก้ หรือไฟล์ใหญ่ผิดปกติ', () => {
     expect(readBackup('hello').ok).toBe(false)

@@ -12,9 +12,11 @@ export function WeekBar({ week, done, now, startDay }: { week: Week; done: Reado
   const list = week.sessions.toSorted((a, b) => ((a.weekday - startDay + 7) % 7) - ((b.weekday - startDay + 7) % 7))
   const n = list.length
   const w = 34
-  const gap = 18
-  const left = 46
-  const width = left + n * (w + gap) + 30
+  // วันฝึกเยอะต้องชิดกัน ไม่อย่างนั้นภาพจะถูกย่อจนอ่านชื่อวันไม่ออก
+  const tight = n >= 5
+  const gap = tight ? 10 : 18
+  const left = tight ? 30 : 46
+  const width = left + n * (w + gap) + (tight ? 6 : 30)
   const mid = 62
   const finished = list.filter((s) => done.has(s.id)).length
   return (

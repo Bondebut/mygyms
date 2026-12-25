@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { LIMITS } from '../domain/schema'
 import { update, useAppState } from '../state/store'
-import { Button, NumberField, parseNumber } from './kit'
+import { Button, NumberField, focusFirstError, parseNumber } from './kit'
 
 const bad = (t: string, [lo, hi]: readonly [number, number], required: boolean) => {
   if (!t.trim()) return required ? `ใส่ ${lo} ถึง ${hi}` : undefined
@@ -33,7 +33,10 @@ export function Vitals({ onSaved }: { onSaved?: () => void }) {
       onSubmit={(e) => {
         e.preventDefault()
         setTried(true)
-        if (err.sys || err.dia || err.hr) return
+        if (err.sys || err.dia || err.hr) {
+          focusFirstError()
+          return
+        }
         const s = parseNumber(sys)
         const d = parseNumber(dia)
         const h = parseNumber(hr)

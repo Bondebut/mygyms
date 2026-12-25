@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useView } from './state/derive'
-import { loadStatus, useAppState, useSaved } from './state/store'
-import { Button, Icon } from './ui/kit'
+import { deleteBrokenCopy, loadStatus, useAppState, useSaved } from './state/store'
+import { Button, Icon, markOpened } from './ui/kit'
 import { Assess, STEPS } from './ui/pages/Assess'
 import { Failed, Gate } from './ui/pages/Gate'
 import { GoalPage } from './ui/pages/Goal'
@@ -34,6 +34,9 @@ export function App() {
   const view = useView(state, today)
   const { name, arg } = useRoute()
   const applyUpdate = useUpdate()
+  const [broken, setBroken] = useState(loadStatus === 'broken')
+
+  useEffect(markOpened, [])
 
   useEffect(() => {
     document.title = state.consentAt ? `${TITLES[name]} - MyGyms` : 'MyGyms ผู้ช่วยวางแผนออกกำลังกาย'
@@ -46,10 +49,21 @@ export function App() {
           เบราว์เซอร์นี้ไม่ให้บันทึกข้อมูล สิ่งที่กรอกจะหายเมื่อปิดหน้านี้ ลองเปิดในหน้าต่างปกติที่ไม่ใช่โหมดส่วนตัว
         </p>
       )}
-      {loadStatus === 'broken' && !state.profile && (
-        <p className="banner" role="alert">
-          อ่านข้อมูลเดิมในเครื่องไม่ได้ จึงต้องประเมินใหม่ ถ้ามีไฟล์สำรอง นำเข้าได้ที่หน้าข้อมูลของฉันหลังประเมินเสร็จ
-        </p>
+      {broken && !state.profile && (
+        <div className="banner" role="alert">
+          <p>
+          อ่านข้อมูลเดิมในเครื่องไม่ได้ จึงต้องเริ่มใหม่ แอปเก็บสำเนาของข้อมูลเดิมไว้ในเครื่องแล้ว ถ้ามีไฟล์สำรอง นำเข้าได้ที่ขั้นแรกของแบบประเมิน
+          </p>
+          <Button
+            tone="quiet"
+            onClick={() => {
+              deleteBrokenCopy()
+              setBroken(false)
+            }}
+          >
+            ลบสำเนาที่อ่านไม่ได้
+          </Button>
+        </div>
       )}
     </>
   )
@@ -77,7 +91,7 @@ export function App() {
 
   const { screening, permit, program, fit, start } = view
   const page = () => {
-    if (name === 'session' && arg === 'stopped' && state.holdSince) return <Stopped />
+    if (name === 'session' && arg === 'stopped' && state.holdSince) return <Stopped maternity={profile.health.maternity} />
     if (name === 'me') {
       return (
         <Me

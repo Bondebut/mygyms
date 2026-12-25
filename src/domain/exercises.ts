@@ -1,3 +1,4 @@
+import { noBreak } from './thai'
 import type { Equipment, Exercise } from './types'
 
 const FREE: Equipment[][] = [[]]
@@ -7,7 +8,7 @@ const HAND_WEIGHT: Equipment[][] = [['dumbbell'], ['kettlebell'], ['household']]
  * คลังท่าฝึก
  * `avoid` และ `caution` เลือกไว้แบบระวังไว้ก่อน ผู้ฝึกที่มีผู้เชี่ยวชาญดูแลอาจทำท่าที่แอปตัดออกได้
  */
-export const EXERCISES: Exercise[] = [
+const LIST: Exercise[] = [
   // ───────── ย่อ ลุก ─────────
   {
     id: 'sit-to-stand', name: 'ลุกนั่งเก้าอี้', en: 'Sit-to-stand', pattern: 'squat', muscles: ['quads'], also: ['glutes', 'core'],
@@ -25,18 +26,18 @@ export const EXERCISES: Exercise[] = [
     id: 'goblet-squat', name: 'สควอทถือน้ำหนักแนบอก', en: 'Goblet squat', pattern: 'squat', muscles: ['quads'], also: ['glutes', 'core'],
     gear: HAND_WEIGHT, level: 2, mode: 'reps', loadable: true, caution: ['knee', 'hip', 'lowBack', 'wrist'],
     steps: ['ถือน้ำหนักแนบอก ศอกชี้ลง ยืนกว้างเท่าไหล่', 'ย่อลงช้าๆ อกตั้ง หลังตรง', 'กดเท้าทั้งฝ่าลุกขึ้นยืน หายใจออกตอนลุก'],
-    watch: 'ถ้าหลังเริ่มงอ ให้ย่อตื้นลงหรือลดน้ำหนัก',
+    watch: 'ถ้าหลังเริ่มงอ ให้ย่อตื้นลงหรือเปลี่ยนไปถือน้ำหนักที่เบาลง',
   },
   {
     id: 'barbell-back-squat', name: 'แบ็คสควอทบาร์เบล', en: 'Barbell back squat', pattern: 'squat', muscles: ['quads'], also: ['glutes', 'core', 'hamstrings'],
     gear: [['barbell']], level: 3, mode: 'reps', loadable: true, avoid: ['lowBack', 'neck'], caution: ['knee', 'hip', 'shoulder', 'ankle'], traits: ['heavy'],
-    steps: ['ตั้งเซฟตี้บาร์ที่ระดับต่ำกว่าจุดล่างสุดเล็กน้อย วางบาร์บนกล้ามเนื้อบ่า', 'หายใจเข้า เกร็งหน้าท้อง แล้วย่อลงโดยหลังตรง', 'กดพื้นลุกขึ้น หายใจออกช่วงผ่านจุดหนัก'],
+    steps: ['ตั้งเซฟตี้บาร์ให้ต่ำกว่าระดับบาร์ตอนที่คุณย่อลงสุดเล็กน้อย แล้ววางบาร์บนกล้ามเนื้อบ่า', 'หายใจเข้า เกร็งหน้าท้อง แล้วย่อลงโดยหลังตรง', 'กดพื้นลุกขึ้น หายใจออกช่วงผ่านจุดหนัก'],
     watch: 'ต้องมีเซฟตี้บาร์หรือคนช่วยเสมอ ห้ามกลั้นหายใจนาน',
   },
   {
     id: 'leg-press', name: 'เลกเพรส', en: 'Leg press', pattern: 'squat', muscles: ['quads'], also: ['glutes', 'hamstrings'],
-    gear: [['machine']], level: 1, mode: 'reps', loadable: true, caution: ['hip'], traits: ['supine'],
-    steps: ['นั่งให้หลังและสะโพกแนบเบาะ วางเท้ากว้างเท่าไหล่', 'งอเข่าลงช้าๆ จนประมาณมุมฉาก', 'ดันออกโดยไม่ล็อกเข่าจนสุด'],
+    gear: [['machine']], level: 1, mode: 'reps', loadable: true, caution: ['hip', 'knee'], traits: ['supine'],
+    steps: ['นั่งให้หลังและสะโพกแนบเบาะ วางเท้ากว้างเท่าไหล่', 'งอเข่าลงช้าๆ จนประมาณมุมฉาก', 'ดันออกจนขาเกือบเหยียดตรง แล้วหยุดก่อนที่เข่าจะล็อก'],
     watch: 'ถ้าก้นลอยจากเบาะ แปลว่าลงลึกเกินไป',
   },
 
@@ -44,7 +45,7 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'step-up', name: 'ก้าวขึ้นขั้นบันได', en: 'Step-up', pattern: 'lunge', muscles: ['quads'], also: ['glutes', 'calves'],
     gear: [['step']], level: 2, mode: 'reps', perSide: true, caution: ['knee', 'hip', 'ankle'], traits: ['unsteady'],
-    steps: ['ยืนหน้าขั้นที่มั่นคง มีราวหรือผนังให้จับ', 'วางเท้าหนึ่งเต็มขั้น กดส้นเท้าดันตัวขึ้น', 'ก้าวลงช้าๆ ด้วยขาเดิม ทำครบแล้วสลับข้าง'],
+    steps: ['ยืนหน้าขั้นที่มั่นคง มีราวหรือผนังให้จับ', 'วางเท้าหนึ่งเต็มขั้น กดส้นเท้าดันตัวขึ้น', 'ขาที่อยู่บนขั้นค้างไว้ที่เดิม ค่อยๆ หย่อนขาอีกข้างลงแตะพื้น ทำครบแล้วสลับข้าง'],
     watch: 'ใช้ขาบนออกแรง ไม่ถีบส่งจากขาล่าง',
   },
   {
@@ -101,17 +102,17 @@ export const EXERCISES: Exercise[] = [
     id: 'barbell-rdl', name: 'โรมาเนียนเดดลิฟต์บาร์เบล', en: 'Barbell Romanian deadlift', pattern: 'hinge', muscles: ['hamstrings', 'glutes'], also: ['back'],
     gear: [['barbell']], level: 3, mode: 'reps', loadable: true, avoid: ['lowBack'], caution: ['hip'], traits: ['heavy'],
     steps: ['ยืนถือบาร์หน้าต้นขา ไหล่ลงห่างหู', 'ดันสะโพกไปข้างหลัง บาร์ชิดขาตลอดทาง', 'ดันสะโพกกลับมายืนตรง หายใจออก'],
-    watch: 'หลังต้องตรงตลอด ถ้าคุมไม่ได้ให้ลดน้ำหนัก',
+    watch: 'หลังต้องตรงตลอด ถ้าคุมไม่ได้ให้ใช้บาร์ที่เบาลง',
   },
   {
-    id: 'barbell-deadlift', name: 'เดดลิฟต์บาร์เบล', en: 'Barbell deadlift', pattern: 'hinge', muscles: ['hamstrings', 'glutes', 'back'], also: ['quads', 'core'],
+    id: 'barbell-deadlift', name: 'เดดลิฟต์บาร์เบล', en: 'Barbell deadlift', pattern: 'hinge', muscles: ['hamstrings', 'glutes'], also: ['back', 'quads', 'core'],
     gear: [['barbell']], level: 3, mode: 'reps', loadable: true, avoid: ['lowBack'], caution: ['hip', 'knee', 'wrist'], traits: ['heavy'],
     steps: ['ยืนให้บาร์อยู่กลางเท้า พับสะโพกจับบาร์ หลังตรง', 'หายใจเข้า เกร็งหน้าท้อง ดันพื้นแล้วยืนขึ้น', 'พับสะโพกวางบาร์ลงโดยคุมน้ำหนัก'],
     watch: 'ไม่กระชากบาร์ ดึงให้ตึงก่อนแล้วจึงออกแรง',
   },
   {
     id: 'leg-curl', name: 'เครื่องงอขา', en: 'Leg curl machine', pattern: 'hinge', muscles: ['hamstrings'], also: ['calves'],
-    gear: [['machine']], level: 1, mode: 'reps', loadable: true,
+    gear: [['machine']], level: 1, mode: 'reps', loadable: true, caution: ['knee'],
     steps: ['ปรับเครื่องให้ข้อเข่าตรงกับแกนหมุน', 'งอเข่าดึงแป้นเข้าหาตัวช้าๆ', 'ปล่อยกลับโดยคุมจังหวะ'],
     watch: 'สะโพกแนบเบาะตลอด ไม่เหวี่ยง',
   },
@@ -125,9 +126,9 @@ export const EXERCISES: Exercise[] = [
   },
   {
     id: 'hip-thrust', name: 'ฮิปทรัสต์พิงม้านั่ง', en: 'Hip thrust', pattern: 'hip', muscles: ['glutes'], also: ['hamstrings'],
-    gear: [['bench', 'dumbbell'], ['bench', 'barbell']], level: 2, mode: 'reps', loadable: true, caution: ['lowBack', 'hip', 'neck'], traits: ['supine'],
+    gear: [['bench', 'dumbbell'], ['bench', 'barbell']], level: 2, mode: 'reps', loadable: true, caution: ['lowBack', 'hip', 'neck'], traits: ['floor', 'supine'],
     steps: ['นั่งพื้นพิงม้านั่งที่ไม่เลื่อน วางน้ำหนักบนสะโพกโดยมีผ้ารอง', 'กดส้นเท้ายกสะโพกจนลำตัวขนานพื้น', 'ค้างหนึ่งจังหวะแล้วลดลงช้าๆ'],
-    watch: 'เก็บคาง ซี่โครงไม่แอ่น ใช้ก้นออกแรง',
+    watch: 'เก็บคาง หลังไม่แอ่น ใช้ก้นออกแรง',
   },
   {
     id: 'clamshell', name: 'นอนตะแคงเปิดเข่า', en: 'Clamshell', pattern: 'hip', muscles: ['glutes'],
@@ -171,7 +172,7 @@ export const EXERCISES: Exercise[] = [
     id: 'db-floor-press', name: 'นอนพื้นดันดัมเบล', en: 'Dumbbell floor press', pattern: 'push-h', muscles: ['chest'], also: ['triceps', 'shoulders'],
     gear: [['dumbbell'], ['kettlebell'], ['household']], level: 2, mode: 'reps', loadable: true, caution: ['wrist'], traits: ['floor', 'supine'],
     steps: ['นอนหงายชันเข่า ถือน้ำหนักเหนืออก', 'ลดลงจนต้นแขนแตะพื้นเบาๆ', 'ดันขึ้น หายใจออก'],
-    watch: 'พื้นช่วยหยุดศอกไม่ให้ลงลึก จึงอ่อนโยนกับไหล่กว่าม้านั่ง',
+    watch: 'พื้นช่วยหยุดศอกไม่ให้ลงลึก ไหล่จึงรับแรงน้อยกว่าท่าที่นอนบนม้านั่ง',
   },
   {
     id: 'db-bench-press', name: 'เบนช์เพรสดัมเบล', en: 'Dumbbell bench press', pattern: 'push-h', muscles: ['chest'], also: ['triceps', 'shoulders'],
@@ -196,30 +197,30 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'lateral-raise', name: 'กางแขนยกข้าง', en: 'Lateral raise', pattern: 'push-v', muscles: ['shoulders'],
     gear: [['dumbbell'], ['household'], ['band']], level: 1, mode: 'reps', minor: true, loadable: true, caution: ['shoulder', 'neck'],
-    steps: ['ยืนถือน้ำหนักเบาข้างลำตัว งอศอกเล็กน้อย', 'กางแขนขึ้นไม่เกินระดับไหล่', 'ลดลงช้าๆ'],
+    steps: ['ยืนถือน้ำหนักเบาข้างลำตัว งอศอกเล็กน้อย ถ้าใช้ยางให้เหยียบกลางเส้นแล้วจับปลายสองข้าง', 'กางแขนขึ้นไม่เกินระดับไหล่', 'ลดลงช้าๆ'],
     watch: 'ใช้น้ำหนักเบา ถ้าต้องเหวี่ยงแปลว่าหนักไป',
   },
   {
     id: 'db-shoulder-press', name: 'นั่งดันไหล่', en: 'Seated shoulder press', pattern: 'push-v', muscles: ['shoulders'], also: ['triceps', 'core'],
-    gear: HAND_WEIGHT, level: 2, mode: 'reps', loadable: true, caution: ['shoulder', 'neck', 'lowBack', 'wrist'], traits: ['overhead'],
+    gear: HAND_WEIGHT, level: 2, mode: 'reps', loadable: true, caution: ['shoulder', 'neck', 'lowBack', 'wrist'],
     steps: ['นั่งหลังพิงพนัก ถือน้ำหนักระดับหู', 'ดันขึ้นเหนือศีรษะจนแขนเกือบสุด หายใจออก', 'ลดลงช้าๆ มาที่ระดับหู'],
-    watch: 'ซี่โครงไม่แอ่นออก ถ้าแอ่นให้ลดน้ำหนัก',
+    watch: 'หลังไม่แอ่น ถ้าแอ่นให้ใช้น้ำหนักที่เบาลง',
   },
   {
     id: 'band-shoulder-press', name: 'ดันยางยืดขึ้น', en: 'Band overhead press', pattern: 'push-v', muscles: ['shoulders'], also: ['triceps', 'core'],
-    gear: [['band']], level: 2, mode: 'reps', loadable: true, caution: ['shoulder', 'neck', 'lowBack'], traits: ['overhead'],
+    gear: [['band']], level: 2, mode: 'reps', loadable: true, caution: ['shoulder', 'neck', 'lowBack'],
     steps: ['เหยียบยางไว้ใต้เท้า จับปลายยางที่ระดับไหล่', 'ดันขึ้นเหนือศีรษะช้าๆ', 'ลดลงโดยคุมแรงดีดของยาง'],
     watch: 'เหยียบยางให้เต็มฝ่าเท้าเพื่อไม่ให้หลุด',
   },
   {
     id: 'shoulder-press-machine', name: 'เครื่องดันไหล่', en: 'Shoulder press machine', pattern: 'push-v', muscles: ['shoulders'], also: ['triceps'],
-    gear: [['machine']], level: 1, mode: 'reps', loadable: true, caution: ['shoulder', 'neck'], traits: ['overhead'],
+    gear: [['machine']], level: 1, mode: 'reps', loadable: true, caution: ['shoulder', 'neck'],
     steps: ['ปรับเบาะให้มือจับอยู่ระดับไหล่ หลังแนบพนัก', 'ดันขึ้นจนแขนเกือบสุด หายใจออก', 'ลดลงช้าๆ'],
     watch: 'หลังไม่แอ่นห่างจากพนัก',
   },
   {
     id: 'barbell-press', name: 'โอเวอร์เฮดเพรสบาร์เบล', en: 'Barbell overhead press', pattern: 'push-v', muscles: ['shoulders'], also: ['triceps', 'core'],
-    gear: [['barbell']], level: 3, mode: 'reps', loadable: true, avoid: ['shoulder', 'neck', 'lowBack'], caution: ['wrist'], traits: ['overhead', 'heavy'],
+    gear: [['barbell']], level: 3, mode: 'reps', loadable: true, avoid: ['shoulder', 'neck', 'lowBack'], caution: ['wrist'], traits: ['heavy'],
     steps: ['ยืนถือบาร์ที่หน้าไหล่ เกร็งก้นและหน้าท้อง', 'ดันบาร์ขึ้นตรงๆ เลื่อนศีรษะหลบเล็กน้อย', 'ลดลงมาที่หน้าไหล่ช้าๆ'],
     watch: 'ไม่แอ่นหลังเพื่อส่งบาร์ขึ้น',
   },
@@ -259,7 +260,7 @@ export const EXERCISES: Exercise[] = [
     id: 'barbell-row', name: 'ดึงบาร์เบลก้มตัว', en: 'Barbell row', pattern: 'pull-h', muscles: ['back'], also: ['biceps', 'hamstrings', 'core'],
     gear: [['barbell']], level: 3, mode: 'reps', loadable: true, avoid: ['lowBack'], caution: ['hip', 'wrist'], traits: ['heavy'],
     steps: ['พับสะโพกจนลำตัวเกือบขนานพื้น หลังตรง', 'ดึงบาร์เข้าหาสะดือ บีบสะบัก', 'ลดลงช้าๆ โดยลำตัวนิ่ง'],
-    watch: 'ถ้าต้องยกตัวช่วยดึง ให้ลดน้ำหนัก',
+    watch: 'ถ้าต้องยกตัวช่วยดึง ให้ใช้น้ำหนักที่เบาลง',
   },
 
   // ───────── ดึงแนวตั้ง ─────────
@@ -288,9 +289,9 @@ export const EXERCISES: Exercise[] = [
     watch: 'ถ้าทำได้ไม่ถึง 3 ครั้ง ให้ใช้ยางช่วย',
   },
   {
-    id: 'face-pull', name: 'ดึงยางเข้าหน้า', en: 'Band face pull', pattern: 'pull-v', muscles: ['shoulders', 'back'],
+    id: 'face-pull', name: 'ดึงเข้าหาหน้าผาก', en: 'Band face pull', pattern: 'pull-v', muscles: ['shoulders', 'back'],
     gear: [['band'], ['machine']], level: 1, mode: 'reps', minor: true, loadable: true,
-    steps: ['จุดยึดอยู่ระดับหน้า จับปลายยางสองมือ', 'ดึงเข้าหาหน้าผากพร้อมเปิดศอกออก', 'ปล่อยกลับช้าๆ'],
+    steps: ['ตั้งจุดยึดระดับหน้า จับปลายยางหรือเชือกของเครื่องเคเบิลด้วยสองมือ', 'ดึงเข้าหาหน้าผากพร้อมเปิดศอกออก', 'ปล่อยกลับช้าๆ'],
     watch: 'ใช้แรงต้านเบา เน้นบีบสะบัก',
   },
 
@@ -298,18 +299,18 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'biceps-curl', name: 'งอศอกยกน้ำหนัก', en: 'Biceps curl', pattern: 'arm-front', muscles: ['biceps'],
     gear: [['dumbbell'], ['household'], ['band'], ['kettlebell']], level: 1, mode: 'reps', loadable: true, caution: ['wrist'],
-    steps: ['ยืนถือน้ำหนักข้างลำตัว ศอกชิดตัว', 'งอศอกยกขึ้นโดยต้นแขนนิ่ง', 'ลดลงช้าๆ'],
+    steps: ['ยืนถือน้ำหนักข้างลำตัว ศอกชิดตัว ถ้าใช้ยางให้เหยียบกลางเส้นแล้วจับปลายสองข้าง', 'งอศอกยกขึ้นโดยต้นแขนนิ่ง', 'ลดลงช้าๆ'],
     watch: 'ไม่โยกตัวส่งน้ำหนัก',
   },
   {
-    id: 'triceps-pressdown', name: 'กดยางลงหลังแขน', en: 'Triceps pressdown', pattern: 'arm-back', muscles: ['triceps'],
-    gear: [['band'], ['machine']], level: 1, mode: 'reps', loadable: true,
-    steps: ['จุดยึดอยู่เหนือศีรษะ จับปลายยาง ศอกชิดลำตัว', 'กดมือลงจนแขนเหยียด', 'ปล่อยขึ้นช้าๆ โดยศอกอยู่ที่เดิม'],
+    id: 'triceps-pressdown', name: 'กดลงบริหารหลังแขน', en: 'Triceps pressdown', pattern: 'arm-back', muscles: ['triceps'],
+    gear: [['band'], ['machine']], level: 1, mode: 'reps', loadable: true, caution: ['wrist'],
+    steps: ['ตั้งจุดยึดเหนือศีรษะ จับปลายยางหรือมือจับของเครื่องเคเบิล ศอกชิดลำตัว', 'กดมือลงจนแขนเหยียด', 'ปล่อยขึ้นช้าๆ โดยศอกอยู่ที่เดิม'],
     watch: 'ศอกไม่ลอยไปข้างหน้า',
   },
   {
     id: 'triceps-kickback', name: 'เหยียดศอกไปหลัง', en: 'Triceps kickback', pattern: 'arm-back', muscles: ['triceps'],
-    gear: [['dumbbell'], ['household']], level: 1, mode: 'reps', perSide: true, loadable: true, caution: ['lowBack'],
+    gear: [['dumbbell'], ['household']], level: 1, mode: 'reps', perSide: true, loadable: true, caution: ['lowBack', 'wrist'],
     steps: ['มือข้างหนึ่งยันเก้าอี้ พับสะโพก ต้นแขนขนานลำตัว', 'เหยียดศอกไปข้างหลังจนแขนตรง', 'งอกลับช้าๆ ทำครบแล้วสลับข้าง'],
     watch: 'ใช้น้ำหนักเบา ต้นแขนอยู่กับที่',
   },
@@ -318,7 +319,7 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'dead-bug', name: 'เดดบั๊ก', en: 'Dead bug', pattern: 'core-front', muscles: ['core'],
     gear: FREE, level: 1, mode: 'reps', perSide: true, traits: ['floor', 'supine'],
-    steps: ['นอนหงาย ยกแขนชี้เพดาน งอเข่าเป็นมุมฉาก', 'เหยียดแขนและขาคนละข้างลงใกล้พื้น หายใจออก', 'ดึงกลับแล้วสลับข้าง'],
+    steps: ['นอนหงาย ยกแขนชี้เพดาน ยกขาสองข้างขึ้นให้เข่าอยู่เหนือสะโพกและงอเป็นมุมฉาก', 'เหยียดแขนและขาคนละข้างลงใกล้พื้น หายใจออก', 'ดึงกลับแล้วสลับข้าง'],
     watch: 'หลังส่วนล่างแนบพื้นตลอด ถ้าลอยให้เหยียดสั้นลง',
   },
   {
@@ -362,12 +363,12 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'pallof-press', name: 'ดันต้านแรงบิด', en: 'Pallof press', pattern: 'core-side', muscles: ['core'],
     gear: [['band'], ['machine']], level: 1, mode: 'reps', perSide: true, loadable: true,
-    steps: ['ยืนหันข้างให้จุดยึด จับยางสองมือไว้หน้าอก', 'ดันมือออกตรงหน้าโดยลำตัวไม่หมุนตามยาง', 'ค้างสองวินาทีแล้วดึงกลับ ทำครบแล้วสลับข้าง'],
+    steps: ['ยืนหันข้างให้จุดยึด จับยางหรือมือจับของเครื่องเคเบิลสองมือไว้หน้าอก', 'ดันมือออกตรงหน้าโดยลำตัวไม่หมุนตามยาง', 'ค้างสองวินาทีแล้วดึงกลับ ทำครบแล้วสลับข้าง'],
     watch: 'ถ้าลำตัวหมุนตาม ให้ขยับเข้าใกล้จุดยึด',
   },
   {
-    id: 'suitcase-hold', name: 'ถือน้ำหนักข้างเดียวเดิน', en: 'Suitcase carry', pattern: 'core-side', muscles: ['core'], also: ['shoulders'],
-    gear: HAND_WEIGHT, level: 1, mode: 'time', perSide: true, loadable: true, caution: ['ankle'],
+    id: 'suitcase-hold', name: 'เดินถือน้ำหนักข้างเดียว', en: 'Suitcase carry', pattern: 'core-side', muscles: ['core'], also: ['shoulders'],
+    gear: HAND_WEIGHT, level: 1, mode: 'time', perSide: true, loadable: true, caution: ['ankle'], traits: ['unsteady', 'static-hold'],
     steps: ['ถือน้ำหนักข้างเดียว ยืนตัวตรง', 'เดินช้าๆ โดยลำตัวไม่เอียงไปข้างใด', 'ครบเวลาแล้วสลับมือ'],
     watch: 'เคลียร์ทางเดินไม่ให้มีของขวาง',
   },
@@ -377,7 +378,7 @@ export const EXERCISES: Exercise[] = [
     id: 'calf-raise', name: 'เขย่งปลายเท้า', en: 'Calf raise', pattern: 'calf', muscles: ['calves'],
     gear: FREE, level: 1, mode: 'reps', caution: ['ankle'],
     steps: ['ยืนจับผนังหรือพนักเก้าอี้', 'เขย่งขึ้นจนสุดปลายเท้า ค้างหนึ่งจังหวะ', 'ลดส้นลงช้าๆ'],
-    watch: 'น้ำหนักลงที่โคนนิ้วโป้ง ไม่บิดข้อเท้าออก',
+    watch: 'ลงน้ำหนักที่โคนนิ้วหัวแม่เท้า ไม่บิดข้อเท้าออก',
   },
   {
     id: 'single-leg-calf-raise', name: 'เขย่งขาเดียว', en: 'Single-leg calf raise', pattern: 'calf', muscles: ['calves'],
@@ -420,10 +421,10 @@ export const EXERCISES: Exercise[] = [
     watch: 'ยังพูดคุยได้สบาย',
   },
   {
-    id: 'arm-circles', name: 'หมุนไหล่', en: 'Arm circles', pattern: 'warmup', muscles: ['shoulders'],
-    gear: FREE, level: 1, mode: 'time',
-    steps: ['ยืนตัวตรง หมุนไหล่ไปข้างหลังเป็นวงช้าๆ', 'ครึ่งเวลาหลังหมุนไปข้างหน้า'],
-    watch: 'ทำวงเล็กลงถ้ารู้สึกขัดในไหล่',
+    id: 'arm-circles', name: 'หมุนแขน', en: 'Arm circles', pattern: 'warmup', muscles: ['shoulders'],
+    gear: FREE, level: 1, mode: 'time', caution: ['shoulder'],
+    steps: ['ยืนตัวตรง กางแขนออกข้างลำตัว หมุนแขนไปข้างหลังเป็นวงเล็กๆ ช้าๆ', 'ครึ่งเวลาหลังหมุนไปข้างหน้า'],
+    watch: 'ทำวงเล็กลงหรือลดแขนต่ำลงถ้ารู้สึกขัดในไหล่',
   },
   {
     id: 'easy-hinge', name: 'พับสะโพกเบาๆ', en: 'Easy hip hinge', pattern: 'warmup', muscles: ['hamstrings', 'glutes'],
@@ -460,7 +461,7 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'hip-flexor-stretch', name: 'ยืดหน้าสะโพก', en: 'Standing hip flexor stretch', pattern: 'stretch', muscles: ['quads', 'glutes'],
     gear: FREE, level: 1, mode: 'time', perSide: true, caution: ['knee'],
-    steps: ['ยืนก้าวขาหน้าหลัง มือจับพนักเก้าอี้', 'บีบก้นข้างหลังแล้วดันสะโพกไปข้างหน้า ค้างแล้วสลับข้าง'],
+    steps: ['ยืนก้าวขาหน้าหลัง มือจับพนักเก้าอี้', 'เกร็งก้นข้างเดียวกับขาหลัง แล้วดันสะโพกไปข้างหน้า ค้างแล้วสลับข้าง'],
     watch: 'ไม่แอ่นหลังส่วนล่าง',
   },
   {
@@ -477,11 +478,13 @@ export const EXERCISES: Exercise[] = [
   },
   {
     id: 'childs-pose', name: 'ท่าเด็ก', en: "Child's pose", pattern: 'stretch', muscles: ['back', 'glutes'],
-    gear: FREE, level: 1, mode: 'time', caution: ['knee', 'ankle', 'shoulder'], traits: ['floor', 'spinal-flexion', 'prone'],
-    steps: ['คุกเข่า นั่งลงบนส้นเท้า เหยียดแขนไปข้างหน้า', 'หายใจช้าๆ จนครบเวลา'],
+    gear: FREE, level: 1, mode: 'time', caution: ['knee', 'ankle', 'shoulder'], traits: ['floor', 'spinal-flexion', 'prone', 'inverted'],
+    steps: ['คุกเข่านั่งลงบนส้นเท้า ก้มตัวลงให้หน้าผากใกล้พื้น เหยียดแขนไปข้างหน้า', 'หายใจช้าๆ จนครบเวลา'],
     watch: 'รองหมอนใต้สะโพกถ้านั่งไม่ถึงส้น',
   },
 ]
+
+export const EXERCISES: readonly Exercise[] = LIST.map((e) => ({ ...e, name: noBreak(e.name), steps: e.steps.map(noBreak), watch: noBreak(e.watch) }))
 
 export const EXERCISE_BY_ID: ReadonlyMap<string, Exercise> = new Map(EXERCISES.map((e) => [e.id, e]))
 

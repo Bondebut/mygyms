@@ -194,6 +194,7 @@ section > .group {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-width: 44px;
   min-height: 48px;
   padding: 0.55rem 1.25rem;
   border: 2px solid transparent;
@@ -465,7 +466,7 @@ section > .group {
   text-anchor: middle;
 }
 .plate .kind {
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .plate.is-now text {
   font-weight: 600;
@@ -569,6 +570,9 @@ legend {
   border-radius: var(--r);
   cursor: pointer;
 }
+.consent .note {
+  padding: 0;
+}
 .consent .option {
   border-color: var(--edge);
   background: var(--ground);
@@ -664,6 +668,13 @@ legend {
   border-radius: var(--r);
   background: var(--band);
 }
+/* สีลิงก์ปกติจางเกินไปบนพื้นสี */
+.note a:not(.btn),
+.check a:not(.btn),
+.alert a:not(.btn),
+.verdict a:not(.btn) {
+  color: inherit;
+}
 .check-no {
   border: 2px solid var(--ink);
   background: transparent;
@@ -704,6 +715,14 @@ legend {
   width: fit-content;
   padding-block: 0.15rem;
   font-size: 0.85rem;
+}
+.aside {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  margin-block-start: 1.75rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--line);
 }
 .empty {
   padding: 2rem 1.25rem;
@@ -785,12 +804,14 @@ legend {
   fill: var(--lift);
 }
 .week-nav {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
   align-items: center;
   width: 100%;
-  text-align: center;
+}
+.week-nav h2 {
+  flex: 1 1 8rem;
 }
 .week-nav .btn {
   padding-inline: 0.8rem;
@@ -898,7 +919,8 @@ details[open] > summary::after {
   text-decoration: underline;
   text-underline-offset: 0.25em;
 }
-.links > li {
+.links > li,
+.loglist > li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -911,7 +933,8 @@ details[open] > summary::after {
 .contact .soft {
   display: block;
 }
-.links .btn {
+.links .btn,
+.loglist .btn {
   flex: none;
 }
 .loglist > li {
@@ -1180,6 +1203,8 @@ dialog::backdrop {
 }
 .bar-open {
   fill: color-mix(in srgb, var(--cardio) 28%, var(--ground));
+  stroke: var(--cardio);
+  stroke-width: 1.5;
 }
 .legend {
   display: flex;
@@ -1203,11 +1228,13 @@ dialog::backdrop {
   background: var(--cardio);
 }
 .key.open {
+  border: 1.5px solid var(--cardio);
   background: color-mix(in srgb, var(--cardio) 28%, var(--ground));
 }
 .tip {
   position: absolute;
   z-index: 2;
+  width: max-content;
   max-width: 11rem;
   padding: 0.3rem 0.6rem;
   border-radius: 4px;
@@ -1225,6 +1252,7 @@ th,
 td {
   padding: 0.4rem 0.5rem;
   border-block-end: 1px solid var(--line);
+  overflow-wrap: anywhere;
   text-align: start;
 }
 td {

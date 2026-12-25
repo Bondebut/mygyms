@@ -7,6 +7,9 @@ export function toIsoDate(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
+/** วันตามเวลาท้องถิ่นที่เริ่มฝึก */
+export const logDay = (l: { startedAt: string }) => toIsoDate(new Date(l.startedAt))
+
 const utc = (iso: string) => Date.parse(`${iso}T00:00:00Z`)
 
 export const addDays = (iso: string, n: number) => new Date(utc(iso) + n * DAY).toISOString().slice(0, 10)

@@ -1,9 +1,9 @@
 import * as fc from 'fast-check'
 import {
   CONDITIONS, FALLS, GOALS, MEDS, MODALITIES, SYMPTOMS, URGENT_SIGNS, profileSchema,
-  type Goal, type Profile,
+  type Clearance, type Goal, type Profile,
 } from '../domain/schema'
-import { screen, type Permit, type Screening } from '../domain/screening'
+import { healthFacts, screen, type Permit, type Screening } from '../domain/screening'
 import { EQUIPMENT, LIMITATIONS } from '../domain/types'
 
 export const TODAY = '2026-12-25'
@@ -27,6 +27,9 @@ export function person(t: Tweak = {}): Profile {
 export const REGULAR = { activeDays: 4, activeMinutes: 40, threeMonths: true, strength: 'regular' } as const
 
 export const check = (p: Profile, extra: Partial<Parameters<typeof screen>[0]> = {}): Screening => screen({ profile: p, clearance: null, holdSince: null, today: TODAY, ...extra })
+
+/** แพทย์อนุญาตโดยรู้เรื่องสุขภาพของคนนี้ครบ */
+export const cleared = (p: Profile, upTo: Clearance['upTo'], on = TODAY): { clearance: Clearance } => ({ clearance: { on, upTo, covers: healthFacts(p) } })
 
 export function permitOf(p: Profile, extra: Partial<Parameters<typeof screen>[0]> = {}): Permit {
   const s = check(p, extra)
@@ -88,4 +91,4 @@ export const anyGoal: fc.Arbitrary<Goal> = fc.record({
   startOn: fc.constant(TODAY),
 })
 
-export const anyClearance = fc.option(fc.record({ on: fc.constant(TODAY), upTo: fc.constantFrom('light' as const, 'moderate' as const, 'vigorous' as const) }), { nil: null })
+export const anyUpTo = fc.option(fc.constantFrom('light' as const, 'moderate' as const, 'vigorous' as const), { nil: null })

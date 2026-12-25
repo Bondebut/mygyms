@@ -50,6 +50,6 @@ npm run dev
 
 ถ้าจะเพิ่มเซิร์ฟเวอร์ บัญชีผู้ใช้ หรือตัววัดสถิติ ต้องทบทวนการขอความยินยอมตาม PDPA ใหม่ก่อน
 
-## ฟอนต์
+## ฟอนต์และไลบรารี
 
-Mitr และ IBM Plex Sans Thai Looped ใช้ตาม SIL Open Font License 1.1 ข้อความเต็มอยู่ใน `public/fonts-license.txt`
+Mitr และ IBM Plex Sans Thai Looped ใช้ตาม SIL Open Font License 1.1 ส่วน React และ Zod ใช้ตาม MIT License ข้อความเต็มอยู่ใน `public/licenses.txt`

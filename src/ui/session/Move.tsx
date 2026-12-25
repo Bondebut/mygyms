@@ -1,17 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getExercise } from '../../domain/exercises'
 import type { Item } from '../../domain/plan'
 import { advise, PAIN_OK, PAIN_STOP } from '../../domain/progression'
 import type { Entry, SessionLog } from '../../domain/schema'
-import { alternatives, type Fit } from '../../domain/select'
+import { alternatives, bandOnly, type Fit } from '../../domain/select'
 import type { Level } from '../../domain/types'
 import { patchEntry, swapInSession } from '../../state/actions'
 import { update } from '../../state/store'
 import { amountText, clock, setText } from '../describe'
 import { FigureDemo, FigureStill } from '../figure/Figure'
-import { Alert, Button, Dialog, Meter, PageTitle, RadioGroup, Stepper } from '../kit'
+import { Alert, Button, Dialog, Meter, PageTitle, RadioGroup, SafeButton, Stepper } from '../kit'
 import { HowTo } from '../SessionDetail'
-import { buzz, useClock } from '../useClock'
+import { allowSound, buzz, useClock } from '../useClock'
 
 interface Props {
   item: Item
@@ -22,15 +22,17 @@ interface Props {
   fit: Fit
   level: Level
   taken: readonly string[]
+  today: string
+  light: boolean
   onDone: () => void
   onStopPain: () => void
 }
 
 type Pain = '0' | '2' | '4' | '7'
 
-export function Move({ item, plannedId, entry, logs, fit, level, taken, onDone, onStopPain }: Props) {
+export function Move({ item, plannedId, entry, logs, fit, level, taken, today, light, onDone, onStopPain }: Props) {
   const e = getExercise(item.exerciseId)
-  const advice = advise(item, logs, fit)
+  const advice = advise({ item, logs, fit, today, light })
   const lead = 'kg' in advice ? advice.kg : undefined
   const sets = entry?.sets ?? []
   const lastSet = sets.at(-1)
@@ -40,10 +42,22 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, onDone, 
   const [swapping, setSwapping] = useState(false)
   const full = sets.length >= item.sets
   const pain = entry?.pain ?? 0
+  const weighted = e.loadable === true && !bandOnly(e, fit)
+  const status = useRef<HTMLParagraphElement>(null)
+
+  // ปุ่มที่เพิ่งกดหายไปเมื่อเซ็ตเปลี่ยน จึงพาโฟกัสมาที่บรรทัดบอกว่าถึงเซ็ตไหน
+  const place = `${sets.length}-${resting}`
+  const [start] = useState(place)
+  const moved = useRef(false)
+  useEffect(() => {
+    if (place !== start) moved.current = true
+    if (moved.current && !resting) status.current?.focus()
+  }, [place, start, resting])
 
   const target: [number, number] = item.reps ?? [item.seconds ?? 0, item.seconds ?? 0]
   const record = (set: Entry['sets'][number]) => {
-    update((s) => patchEntry(s, item.exerciseId, (x) => ({ ...x, target, sets: [...x.sets, set] })))
+    allowSound()
+    update((s) => patchEntry(s, item.exerciseId, (x) => ({ ...x, target, planned: item.sets, sets: [...x.sets, set] })))
     if (sets.length + 1 < item.sets && item.rest > 0) setResting(true)
   }
   const undo = () => {
@@ -60,13 +74,13 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, onDone, 
     <>
       <PageTitle focusKey={item.exerciseId}>{e.name}</PageTitle>
       <FigureDemo id={e.id} name={e.name} />
-      <p className="target-line">
+      <p className="target-line" ref={status} tabIndex={-1}>
         <strong>
           {full ? `ครบ ${item.sets} เซ็ตแล้ว` : `เซ็ตที่ ${sets.length + 1} จาก ${item.sets}`}
         </strong>
         <span>
           เซ็ตละ {amountText(item)}
-          {item.reserve !== undefined && ` หยุดเมื่อยังเหลือแรงอีก ${item.reserve} ครั้ง`}
+          {item.reserve !== undefined && ` หยุดเมื่อรู้สึกว่ายังทำต่อได้อีก ${item.reserve} ครั้ง`}
         </span>
       </p>
 
@@ -100,16 +114,16 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, onDone, 
 
       {!full && !resting && (
         <section className="log">
-          {e.loadable && <Stepper label="น้ำหนัก" unit="กก." value={kg} onChange={setKg} step={kg >= 20 ? 2.5 : kg >= 10 ? 1 : 0.5} max={500} />}
+          {weighted && <Stepper label="น้ำหนัก" unit="กก." value={kg} onChange={setKg} step={kg >= 20 ? 2.5 : kg >= 10 ? 1 : 0.5} max={500} />}
           {item.reps ? (
             <>
               <Stepper label={e.perSide ? 'ครั้งต่อข้าง' : 'จำนวนครั้ง'} value={reps} onChange={(n) => setReps(Math.round(n))} max={100} />
-              <Button className="wide" onClick={() => record({ reps, ...(e.loadable && kg > 0 ? { kg } : {}) })}>
+              <SafeButton key={sets.length} className="wide" onClick={() => record({ reps, ...(weighted && kg > 0 ? { kg } : {}) })}>
                 บันทึกเซ็ตที่ {sets.length + 1}
-              </Button>
+              </SafeButton>
             </>
           ) : (
-            <Hold key={sets.length} seconds={item.seconds ?? 30} sides={e.perSide ? 2 : 1} onDone={(sec) => record({ sec, ...(e.loadable && kg > 0 ? { kg } : {}) })} />
+            <Hold key={sets.length} seconds={item.seconds ?? 30} sides={e.perSide ? 2 : 1} onDone={(sec) => record({ sec, ...(weighted && kg > 0 ? { kg } : {}) })} />
           )}
         </section>
       )}
@@ -137,7 +151,7 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, onDone, 
               </Button>
             </Alert>
           )}
-          {pain > PAIN_OK && pain <= PAIN_STOP && <p className="note">ครั้งหน้าแผนจะเปลี่ยนท่านี้ให้ ถ้ายังเจ็บเกิน 24 ชั่วโมงควรพบผู้เชี่ยวชาญ</p>}
+          {pain > PAIN_OK && pain <= PAIN_STOP && <p className="note">ครั้งหน้าแผนจะเปลี่ยนท่านี้ให้ ถ้ายังเจ็บเกิน 24 ชั่วโมงควรพบแพทย์หรือนักกายภาพ</p>}
           <Button className="wide" tone={pain > PAIN_STOP ? 'plain' : 'main'} onClick={onDone}>
             {pain > PAIN_STOP ? 'ข้ามไปท่าที่ไม่เจ็บ' : 'ท่าถัดไป'}
           </Button>
@@ -168,6 +182,11 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, onDone, 
       </div>
 
       <Dialog open={swapping} onClose={() => setSwapping(false)} title={`ใช้ท่าไหนแทน${e.name}`}>
+        {plannedId !== item.exerciseId && (
+          <Button tone="plain" onClick={() => swapTo(plannedId)}>
+            กลับไปใช้{getExercise(plannedId).name}
+          </Button>
+        )}
         <Swap id={item.exerciseId} fit={fit} level={level} taken={taken} onPick={swapTo} />
         <Button
           tone="plain"
@@ -227,7 +246,9 @@ function PainQuestion({ value, onChange }: { value: number | undefined; onChange
 /** พักระหว่างเซ็ต ครบแล้วแค่บอก ไม่เริ่มเซ็ตต่อไปให้เอง */
 function Rest({ seconds, onDone }: { seconds: number; onDone: () => void }) {
   const [total, setTotal] = useState(seconds)
-  const t = useClock(true)
+  const t = useClock({ autoStart: true })
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [])
   const left = total - t.elapsed
   const over = left <= 0
   useEffect(() => {
@@ -235,7 +256,15 @@ function Rest({ seconds, onDone }: { seconds: number; onDone: () => void }) {
   }, [over])
   return (
     <section className="rest">
-      <h2 aria-live="polite">{over ? 'พักครบแล้ว พร้อมเมื่อไรค่อยเริ่ม' : 'พัก'}</h2>
+      <h2 ref={heading} tabIndex={-1} aria-live="polite">
+        {over ? (
+          'พักครบแล้ว พร้อมเมื่อไรค่อยเริ่ม'
+        ) : (
+          <>
+            พัก<span className="sr"> {total} วินาที</span>
+          </>
+        )}
+      </h2>
       <p className="timer" role="timer">
         {clock(left)}
       </p>
@@ -264,7 +293,7 @@ function Hold({ seconds, sides, onDone }: { seconds: number; sides: 1 | 2; onDon
     if (side < sides) {
       setLeast(sec)
       setSide(side + 1)
-      t.reset(false)
+      t.reset()
     } else onDone(sec)
   }
   useEffect(() => {
@@ -276,14 +305,17 @@ function Hold({ seconds, sides, onDone }: { seconds: number; sides: 1 | 2; onDon
       <p className="timer" role="timer">
         {clock(left)}
       </p>
+      <p className="soft" aria-live="polite">
+        {over ? 'ครบเวลาแล้ว' : t.running ? 'หายใจตามปกติ อย่ากลั้นหายใจ' : 'กดเริ่มเมื่อเข้าท่าพร้อมแล้ว'}
+      </p>
       {t.elapsed === 0 && !t.running ? (
         <Button className="wide" onClick={t.start}>
           เริ่มจับเวลา{sides === 2 && side === 2 ? 'อีกข้าง' : ''}
         </Button>
       ) : (
-        <Button className="wide" onClick={end}>
+        <SafeButton className="wide" onClick={end}>
           {over ? (side < sides ? 'สลับข้าง' : 'บันทึกเซ็ตนี้') : side < sides ? 'พอแล้ว สลับข้าง' : 'พอแล้ว บันทึกเวลาที่ทำได้'}
-        </Button>
+        </SafeButton>
       )}
     </div>
   )

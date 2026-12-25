@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import type { AppState } from '../domain/schema'
-import { KEY, browserStorage, load, save, wipe, EMPTY, type LoadStatus } from './storage'
+import { KEY, browserStorage, canWrite, dropBroken, load, save, wipe, EMPTY, type LoadStatus } from './storage'
 
 const store = browserStorage()
 const first = load(store)
 
 let state: AppState = first.state
-let saved = first.status !== 'unavailable'
+let saved = canWrite(store)
 export const loadStatus: LoadStatus = first.status
 
 const listeners = new Set<() => void>()
@@ -23,6 +23,8 @@ export function update(fn: (s: AppState) => AppState): void {
   saved = save(store, state)
   emit()
 }
+
+export const deleteBrokenCopy = () => dropBroken(store)
 
 export function resetAll(): void {
   wipe(store)

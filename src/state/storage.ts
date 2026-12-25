@@ -22,15 +22,25 @@ export type LoadStatus = 'ok' | 'empty' | 'broken' | 'unavailable'
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
+/** ที่เก็บที่อ่านได้ พื้นที่เต็มก็ยังต้องอ่านข้อมูลเดิมให้ได้ */
 export function browserStorage(): Store | null {
   try {
     const s = globalThis.localStorage
-    const probe = 'mygyms:probe'
-    s.setItem(probe, '1')
-    s.removeItem(probe)
+    s.getItem(KEY)
     return s
   } catch {
     return null
+  }
+}
+
+export function canWrite(store: Store | null): boolean {
+  const probe = 'mygyms:probe'
+  try {
+    store?.setItem(probe, '1')
+    store?.removeItem(probe)
+    return store !== null
+  } catch {
+    return false
   }
 }
 
@@ -69,6 +79,9 @@ export function wipe(store: Store | null): void {
   store?.removeItem(BROKEN_KEY)
 }
 
+/** สำเนาของข้อมูลที่อ่านไม่ได้เป็นข้อมูลสุขภาพเหมือนกัน ผู้ใช้ต้องลบเองได้ */
+export const dropBroken = (store: Store | null) => store?.removeItem(BROKEN_KEY)
+
 // ───────── ไฟล์สำรอง ─────────
 
 export const MAX_BACKUP_BYTES = 2_000_000
@@ -91,5 +104,14 @@ export function readBackup(text: string): ImportResult {
   }
   const parsed = stateSchema.safeParse(data.state)
   if (!parsed.success) return { ok: false, error: 'ข้อมูลในไฟล์ไม่ครบหรือถูกแก้ไข จึงไม่นำเข้า ข้อมูลเดิมของคุณยังอยู่ครบ' }
-  return { ok: true, state: { ...parsed.data, clearance: null, active: null } }
+  const s = parsed.data
+  const dates = [s.consentAt, s.holdSince, s.goal?.startOn, s.profile?.health.answeredOn, ...s.logs.map((l) => l.startedAt), ...s.measures.map((m) => m.on)]
+  if (dates.some((d) => d && !/^20\d\d-/.test(d))) return { ok: false, error: 'วันที่ในไฟล์ผิดปกติ จึงไม่นำเข้า ข้อมูลเดิมของคุณยังอยู่ครบ' }
+  return { ok: true, state: { ...s, clearance: null, active: null } }
+}
+
+/** การพักแผนเพราะมีอาการ และท่าที่ตัดออกเพราะเจ็บ ต้องไม่หายไปด้วยการนำเข้าไฟล์เก่า */
+export function mergeBackup(current: AppState, incoming: AppState): AppState {
+  const holdSince = [current.holdSince, incoming.holdSince].filter((d) => d !== null).sort().at(-1) ?? null
+  return { ...incoming, consentAt: current.consentAt, holdSince, excluded: [...new Set([...current.excluded, ...incoming.excluded])] }
 }

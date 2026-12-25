@@ -1,6 +1,7 @@
 import { getExercise } from '../domain/exercises'
 import type { CardioPlan, Item } from '../domain/plan'
 import type { Entry } from '../domain/schema'
+import type { Intensity } from '../domain/screening'
 import { INTENSITY_TEXT, MODALITY_TEXT } from './text'
 
 export function clock(seconds: number): string {
@@ -16,8 +17,11 @@ export function amountText(i: Item): string {
 }
 export const itemText = (i: Item) => (i.sets > 1 ? `${i.sets} เซ็ต เซ็ตละ ${amountText(i)}` : amountText(i))
 
+/** เดินที่ยังร้องเพลงได้ไม่ใช่เดินเร็ว ชื่อต้องตรงกับความหนัก */
+export const paceName = (c: Pick<CardioPlan, 'modality'>, intensity: Intensity) => (c.modality === 'walk' && intensity === 'light' ? 'เดินสบายๆ' : MODALITY_TEXT[c.modality])
+
 export function cardioText(c: CardioPlan): string {
-  const name = c.modality === 'jog' && c.rounds ? 'เดินสลับวิ่งเหยาะ' : MODALITY_TEXT[c.modality]
+  const name = c.modality === 'jog' && c.rounds ? 'เดินสลับวิ่งเหยาะ' : paceName(c, c.intensity)
   return `${name} ${c.minutes} นาที`
 }
 export function cardioDetail(c: CardioPlan): string {

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
+import { getExercise } from '../../domain/exercises'
 import { strengthLevel } from '../../domain/assessment'
-import { lightSession, type Block, type CardioPlan, type Item, type Session as Plan } from '../../domain/plan'
-import type { ActiveSession, AppState, Profile, SessionLog } from '../../domain/schema'
+import { lightSession, retarget, type Block, type CardioPlan, type Item, type Session as Plan } from '../../domain/plan'
+import type { ActiveSession, AppState, Health, Profile, SessionLog } from '../../domain/schema'
 import { MATERNITY_FLAG_TEXT, RED_FLAGS, RED_FLAG_TEXT, maternityFlags } from '../../domain/readiness'
-import { finish, goStep, hasWork } from '../../state/actions'
+import { finish, goStep, hasWork, markPain } from '../../state/actions'
 import type { View } from '../../state/derive'
 import { update } from '../../state/store'
 import { Alert, Button, Call1669, Dialog, PageTitle, RadioGroup } from '../kit'
@@ -60,8 +61,9 @@ function Player({ session, active, logs, profile, view }: { session: Plan; activ
   const resolve = (exerciseId: string) => active.swaps[exerciseId] ?? exerciseId
   const planned = steps.flatMap((s) => (s.kind === 'move' ? [s.item.exerciseId] : []))
   const taken = [...new Set([...planned, ...planned.map(resolve)])]
+  const doing = step?.kind === 'move' ? resolve(step.item.exerciseId) : null
   const end = (stopped?: SessionLog['stopped'], effort?: number) => {
-    update((s) => finish(s, session, { now: new Date().toISOString(), today: view.today, ...(stopped ? { stopped } : {}), ...(effort !== undefined ? { effort } : {}) }))
+    update((s) => finish(stopped === 'pain' && doing ? markPain(s, doing) : s, session, { now: new Date().toISOString(), today: view.today, ...(stopped ? { stopped } : {}), ...(effort !== undefined ? { effort } : {}) }))
     go(stopped === 'symptom' ? 'session' : 'today', stopped === 'symptom' ? 'stopped' : undefined)
   }
 
@@ -88,18 +90,20 @@ function Player({ session, active, logs, profile, view }: { session: Plan; activ
         {step?.kind === 'move' && (
           <Move
             key={`${active.step}-${resolve(step.item.exerciseId)}`}
-            item={{ ...step.item, exerciseId: resolve(step.item.exerciseId) }}
+            item={retarget(step.item, resolve(step.item.exerciseId))}
             plannedId={step.item.exerciseId}
             entry={active.entries.find((e) => e.exerciseId === resolve(step.item.exerciseId))}
             logs={logs}
             fit={view.fit}
             level={strengthLevel(profile.fitness)}
             taken={taken}
+            today={view.today}
+            light={active.light}
             onDone={next}
             onStopPain={() => end('pain')}
           />
         )}
-        {step?.kind === 'cardio' && <Cardio key={active.step} cardio={step.cardio} body={profile.body} permit={view.permit} onDone={next} />}
+        {step?.kind === 'cardio' && <Cardio key={active.step} cardio={step.cardio} body={profile.body} permit={view.permit} step={active.step} timer={active.timer} onDone={next} />}
         {!step && <Finish worked={hasWork(active)} onSave={(effort) => end(undefined, effort)} />}
         {step && active.step > 0 && (
           <Button tone="quiet" onClick={() => update((s) => goStep(s, active.step - 1))}>
@@ -126,6 +130,7 @@ function Player({ session, active, logs, profile, view }: { session: Plan; activ
           <Button tone="plain" onClick={() => end('pain')}>
             เจ็บข้อหรือกล้ามเนื้อ จบแค่นี้
           </Button>
+          {doing && <p className="soft">ถ้าเลือกข้อนี้ แผนจะไม่ใส่{getExercise(doing).name}อีก เปลี่ยนใจได้ที่หน้าข้อมูลของฉัน</p>}
           <Button tone="plain" onClick={() => end('time')}>
             พอแค่นี้สำหรับวันนี้
           </Button>
@@ -150,13 +155,13 @@ function Finish({ worked, onSave }: { worked: boolean; onSave: (effort?: number)
   const [effort, setEffort] = useState<(typeof EFFORT)[number]['value'] | null>(null)
   return (
     <>
-      <PageTitle focusKey="finish">{worked ? 'ฝึกครบแล้ว' : 'ยังไม่ได้บันทึกอะไร'}</PageTitle>
+      <PageTitle focusKey="finish">{worked ? 'จบการฝึกวันนี้แล้ว' : 'ยังไม่ได้บันทึกอะไร'}</PageTitle>
       {worked ? (
         <RadioGroup legend="โดยรวมวันนี้เหนื่อยแค่ไหน" options={EFFORT.map((e) => ({ value: e.value, label: e.label, hint: `${e.value} จาก 10` }))} value={effort} onChange={setEffort} />
       ) : (
         <p>ย้อนกลับไปบันทึกเซ็ตหรือเวลาได้ ถ้าจบตอนนี้การฝึกครั้งนี้จะไม่ถูกนับ</p>
       )}
-      {effort !== null && Number(effort) >= 8 && <p className="note">วันนี้หนักกว่าที่แผนตั้งใจไว้ ครั้งหน้าลดน้ำหนักหรือจำนวนเซ็ตลงได้ ถ้าเวียนหัวหรือใจสั่นหลังพักแล้วควรพบแพทย์</p>}
+      {effort !== null && Number(effort) >= 8 && <p className="note">วันนี้ค่อนข้างหนัก ครั้งหน้าใช้น้ำหนักที่เบาลงหรือลดจำนวนเซ็ตได้ ถ้าเวียนหัวหรือใจสั่นหลังพักแล้วควรพบแพทย์</p>}
       <p>ดื่มน้ำและเดินช้าๆ จนหายใจเป็นปกติก่อนนั่งพัก</p>
       <Button className="wide" onClick={() => onSave(effort === null ? undefined : Number(effort))}>
         {worked ? 'บันทึกและจบการฝึก' : 'จบโดยไม่บันทึก'}
@@ -165,8 +170,15 @@ function Finish({ worked, onSave }: { worked: boolean; onSave: (effort?: number)
   )
 }
 
+const MATERNITY_NOW: Record<Health['maternity'], string | null> = {
+  none: null,
+  pregnant: 'ถ้าเลือดออก มีน้ำใสไหลจากช่องคลอด ท้องแข็งถี่หรือปวดท้องไม่หาย ปวดหัวมาก หรือน่องบวมปวด ให้ไปโรงพยาบาลที่ฝากครรภ์ทันที ไม่ต้องรอดูอาการ',
+  postpartum: 'ถ้าเลือดออกมากขึ้น ปวดหัวมาก น่องบวมปวด หรือเจ็บแผลมากขึ้น ให้ไปโรงพยาบาลวันนี้ ไม่ต้องรอดูอาการ',
+}
+
 /** หน้าหลังแจ้งอาการเตือน ต้องเห็นก่อนหน้าอื่นเสมอ */
-export function Stopped() {
+export function Stopped({ maternity }: { maternity: Health['maternity'] }) {
+  const now = MATERNITY_NOW[maternity]
   return (
     <main className="wrap narrow stack">
       <PageTitle focusKey="stopped">หยุดฝึก แล้วนั่งพักทันที</PageTitle>
@@ -178,6 +190,11 @@ export function Stopped() {
         </ul>
         <Call1669 />
         <p>อย่าอยู่คนเดียวและอย่าขับรถไปโรงพยาบาลเอง</p>
+        {now && (
+          <p>
+            <strong>{now}</strong>
+          </p>
+        )}
       </Alert>
       <p>ถึงอาการจะหายเมื่อพัก ก็ควรพบแพทย์ก่อนกลับมาฝึก แอปจะพักแผนไว้ให้จนกว่าคุณจะยืนยันว่าแพทย์อนุญาตแล้ว</p>
       <Button tone="plain" onClick={() => go('result')}>

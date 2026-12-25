@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import { hrZones } from '../../domain/assessment'
 import { cardioSegments, type CardioPlan } from '../../domain/plan'
-import type { Body } from '../../domain/schema'
+import type { ActiveSession, Body } from '../../domain/schema'
 import type { Permit } from '../../domain/screening'
-import { setCardio } from '../../state/actions'
+import { setCardio, setTimer } from '../../state/actions'
 import { update } from '../../state/store'
-import { cardioDetail, cardioText, clock } from '../describe'
+import { cardioDetail, cardioText, clock, paceName } from '../describe'
 import { Button, Meter, PageTitle, Stepper } from '../kit'
-import { INTENSITY_TEXT, MODALITY_TEXT } from '../text'
+import { INTENSITY_TEXT } from '../text'
 import { buzz, useClock } from '../useClock'
 
-export function Cardio({ cardio, body, permit, onDone }: { cardio: CardioPlan; body: Body; permit: Permit; onDone: () => void }) {
-  const t = useClock()
+export function Cardio({ cardio, body, permit, step, timer, onDone }: { cardio: CardioPlan; body: Body; permit: Permit; step: number; timer: ActiveSession['timer']; onDone: () => void }) {
+  const t = useClock({
+    saved: timer?.step === step ? { done: timer.done, since: timer.since === null ? null : Date.parse(timer.since) } : undefined,
+    onChange: (c) => update((s) => setTimer(s, { step, done: Math.min(86_400, c.done), since: c.since === null ? null : new Date(c.since).toISOString() })),
+  })
   const [minutes, setMinutes] = useState<number | null>(null)
   const segments = cardioSegments(cardio)
   const total = cardio.minutes * 60
@@ -28,7 +31,7 @@ export function Cardio({ cardio, body, permit, onDone }: { cardio: CardioPlan; b
     if (at !== 0) buzz()
   }, [at])
 
-  const name = segment && cardio.kind === 'walkjog' && cardio.rounds ? (segment.hard ? 'วิ่งเหยาะ' : 'เดินเร็ว') : cardio.rounds ? (segment?.hard ? 'เร่งขึ้น' : 'ผ่อนเบา') : MODALITY_TEXT[cardio.modality]
+  const name = segment && cardio.kind === 'walkjog' && cardio.rounds ? (segment.hard ? 'วิ่งเหยาะ' : 'เดินสบายๆ') : cardio.rounds ? (segment?.hard ? 'เร่งขึ้น' : 'ผ่อนเบา') : paceName(cardio, cardio.intensity)
 
   if (minutes !== null) {
     return (
@@ -80,7 +83,8 @@ export function Cardio({ cardio, body, permit, onDone }: { cardio: CardioPlan; b
           tone={over ? 'main' : 'plain'}
           onClick={() => {
             t.pause()
-            setMinutes(t.elapsed < 30 ? cardio.minutes : Math.max(1, Math.round(t.elapsed / 60)))
+            // จับเวลาค้างไว้จนเกินแผนไปมาก แปลว่าน่าจะลืมกดหยุด
+            setMinutes(t.elapsed < 30 || t.elapsed > total * 1.5 ? cardio.minutes : Math.max(1, Math.round(t.elapsed / 60)))
           }}
         >
           {over ? 'บันทึกคาร์ดิโอ' : t.elapsed > 0 ? 'จบคาร์ดิโอ' : 'ทำเสร็จแล้ว ใส่เวลาเอง'}

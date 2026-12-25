@@ -1,4 +1,4 @@
-import { assess, axe, button, consent, expect, pick, stored, test, title } from './helpers'
+import { TODAY, assess, axe, button, consent, expect, open, pick, seed, stored, test, title } from './helpers'
 
 test('ประเมิน ตั้งเป้า แล้วได้แผน ทุกหน้าผ่านการตรวจการเข้าถึง', async ({ page }) => {
   test.slow()
@@ -21,9 +21,10 @@ test('ประเมิน ตั้งเป้า แล้วได้แผ
   await page.getByLabel('เป้าหมาย', { exact: true }).fill('50')
   await expect(page.getByText(/ยังตั้งไม่ได้/)).toBeVisible()
   await button(page, 'เริ่มแผนวันนี้').click()
+  await expect(page.getByLabel('เป้าหมาย', { exact: true })).toBeFocused()
   await expect(title(page)).toHaveText('อยากได้ผลลัพธ์แบบไหน')
   await page.getByLabel('เป้าหมาย', { exact: true }).fill('65')
-  await expect(page.getByText(/ทำได้จริง/)).toBeVisible()
+  await expect(page.getByText(/น่าจะทำได้/)).toBeVisible()
   await axe(page, 'เป้าหมาย')
   await button(page, 'เริ่มแผนวันนี้').click()
   await expect(title(page)).toContainText('วันนี้')
@@ -51,6 +52,47 @@ test('โหลดหน้าใหม่กลางทาง คำตอบ�
   await expect(page.getByLabel('ปีเกิด (พ.ศ.)')).toHaveValue('2533')
 })
 
+test('ปุ่มย้อนกลับของเครื่องพาไปขั้นก่อนหน้า คำตอบยังอยู่', async ({ page }) => {
+  await consent(page)
+  await page.getByLabel('ปีเกิด (พ.ศ.)').fill('2533')
+  await pick(page, 'เพศกำเนิด', 'หญิง')
+  await page.getByLabel('ส่วนสูง').fill('162')
+  await page.getByLabel('น้ำหนัก').fill('60')
+  await button(page, 'ต่อไป').click()
+  await expect(title(page)).toHaveText('ช่วงนี้มีอาการเหล่านี้ไหม')
+  await page.goBack()
+  await expect(title(page)).toHaveText('เริ่มจากตัวคุณ')
+  await expect(page.getByLabel('ปีเกิด (พ.ศ.)')).toHaveValue('2533')
+  await button(page, 'ต่อไป').click()
+  await button(page, 'ย้อนกลับ').click()
+  await expect(title(page)).toHaveText('เริ่มจากตัวคุณ')
+})
+
+test('มีไฟล์สำรองอยู่แล้ว นำเข้าได้ตั้งแต่ขั้นแรก และถอนความยินยอมได้โดยไม่ต้องตอบจนจบ', async ({ page }) => {
+  await consent(page)
+  await button(page, 'ถอนความยินยอมและลบข้อมูล').click()
+  await button(page, 'ลบทั้งหมด').click()
+  await expect(title(page)).toHaveText('แผนออกกำลังกายที่เริ่มจากร่างกายของคุณ')
+  expect(await stored(page)).toBeNull()
+  await consent(page)
+  await page.getByLabel('เลือกไฟล์สำรอง').setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'mygyms', state: seed() })) })
+  await button(page, 'แทนที่ด้วยไฟล์นี้').click()
+  await expect(title(page)).toContainText('วันนี้')
+  expect((await stored(page))?.logs).toHaveLength(3)
+})
+
+test('แพทย์อนุญาตแล้ว แต่มีโรคใหม่เพิ่ม ต้องถามแพทย์อีกครั้ง', async ({ page }) => {
+  const s = seed()
+  const heart = { ...s.profile, health: { ...s.profile.health, conditions: ['heart'] } }
+  await open(page, { ...s, profile: heart, clearance: { on: TODAY(), upTo: 'moderate', covers: ['condition:heart'] } }, '#me')
+  await button(page, 'แก้โรคและยา').click()
+  await pick(page, /มีหรือเคยมีข้อไหนบ้าง/, 'เบาหวาน')
+  await button(page, 'บันทึกคำตอบ').click()
+  await page.goto('/#today')
+  await expect(title(page)).toHaveText('ให้แพทย์ดูก่อน แล้วค่อยเริ่มแผน')
+  await expect(page.getByText(/คำอนุญาตครั้งก่อนใช้ไม่ได้แล้ว/)).toBeVisible()
+})
+
 test('มีอาการเตือน ต้องยืนยันว่าพบแพทย์ก่อนจึงได้แผน', async ({ page }) => {
   await consent(page)
   await assess(page, { symptom: 'หน้ามืด เวียนหัว หรือเป็นลม' })
@@ -60,12 +102,12 @@ test('มีอาการเตือน ต้องยืนยันว่�
     await page.goto(`/${h}`)
     await expect(title(page)).toHaveText('ให้แพทย์ดูก่อน แล้วค่อยเริ่มแผน')
   }
-  await button(page, 'บันทึกและดูผลประเมิน').click()
+  await button(page, 'บันทึกคำอนุญาต').click()
   await expect(page.getByText('ใส่วันที่พบแพทย์')).toBeVisible()
   await page.getByLabel('วันที่แพทย์ประเมิน').fill(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date()))
   await pick(page, 'แพทย์อนุญาตถึงระดับไหน', 'เบา')
   await page.getByText(/แพทย์รู้เรื่องที่แอปแจ้ง/).click()
-  await button(page, 'บันทึกและดูผลประเมิน').click()
+  await button(page, 'บันทึกคำอนุญาต').click()
   await expect(page.getByText('เริ่มออกกำลังกายได้ ที่ระดับเบา')).toBeVisible()
 })
 
@@ -77,9 +119,9 @@ test('อาการฉุกเฉินแสดงปุ่มโทร 1669
   await expect(title(page)).toHaveText('หยุดก่อน แล้วขอความช่วยเหลือทันที')
   await axe(page, 'ฉุกเฉิน')
   // ตอบใหม่ว่าไม่มีอาการแล้ว ก็ยังต้องพบแพทย์
-  await button(page, 'ตอบเรื่องอาการใหม่').click()
-  await pick(page, 'กำลังเป็นอยู่ตอนนี้', 'ไม่มีข้อไหนเลย')
-  await pick(page, /เคยเป็นหรือเป็นบ่อย/, 'ไม่มีข้อไหนเลย')
+  await button(page, 'ตอบคำถามเรื่องอาการอีกครั้ง').click()
+  await pick(page, /กำลังเป็นอยู่/, 'ไม่มีข้อไหนเลย')
+  await pick(page, /ใน 3 เดือนที่ผ่านมา/, 'ไม่มีข้อไหนเลย')
   await button(page, 'บันทึกคำตอบ').click()
   await page.goto('/#today')
   await expect(title(page)).toHaveText('ให้แพทย์ดูก่อน แล้วค่อยเริ่มแผน')

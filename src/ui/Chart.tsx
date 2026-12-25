@@ -17,10 +17,15 @@ function ticks(lo: number, hi: number): number[] {
 
 function Tip({ x, y, children }: { x: number; y: number; children: ReactNode }) {
   return (
-    <div className="tip" style={{ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` }}>
+    <div className="tip" style={{ left: `clamp(5.5rem, ${(x / W) * 100}%, calc(100% - 5.5rem))`, top: `${(y / H) * 100}%` }}>
       {children}
     </div>
   )
+}
+
+/** ยกนิ้วแล้วค่ายังค้างให้อ่าน ส่วนเมาส์เลื่อนออกแล้วหาย */
+const leave = (hide: () => void) => (e: PointerEvent) => {
+  if (e.pointerType !== 'touch') hide()
 }
 
 /** แปลงตำแหน่งนิ้วหรือเมาส์เป็นพิกัดของกราฟ */
@@ -92,7 +97,7 @@ export function LineChart({ title, points, unit, target, endOn }: { title: strin
         {title} <span className="soft">({unit})</span>
       </figcaption>
       <div className="plot">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} onPointerMove={move} onPointerDown={move} onPointerLeave={leave(() => setHover(null))}>
           {ys.map((v) => (
             <g key={v}>
               <path className="grid" d={`M${PAD.l} ${y(v)}H${W - PAD.r}`} />
@@ -175,7 +180,7 @@ export function BarChart({ title, bars, target, unit, legend }: { title: string;
         </li>
       </ul>
       <div className="plot">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} สัปดาห์ล่าสุด ${bars.at(-1)?.value ?? 0} ${unit} เป้าหมาย ${target} ${unit}`} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} สัปดาห์ล่าสุด ${bars.at(-1)?.value ?? 0} ${unit} เป้าหมาย ${target} ${unit}`} onPointerMove={move} onPointerDown={move} onPointerLeave={leave(() => setHover(null))}>
           {ys.map((v) => (
             <g key={v}>
               <path className="grid" d={`M${PAD.l} ${y(v)}H${W - PAD.r}`} />

@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { addDays, thaiDate } from '../../domain/dates'
-import type { Clearance } from '../../domain/schema'
-import { VALID_DAYS, type Screening } from '../../domain/screening'
+import type { Screening } from '../../domain/screening'
 import { update, useAppState } from '../../state/store'
-import { Alert, Button, Call1669, Dialog, PageTitle, RadioGroup, ReasonList } from '../kit'
+import { ClearanceForm } from '../Clearance'
+import { Alert, Button, Call1669, Dialog, PageTitle, ReasonList } from '../kit'
 import { go } from '../route'
-import { INTENSITY_TEXT } from '../text'
 import { Vitals } from '../Vitals'
 
 type Blocked = Exclude<Screening, { status: 'ok' }>
@@ -23,7 +21,7 @@ export function Gate({ screening, today }: { screening: Blocked; today: string }
           </Alert>
           <p>แอปจะยังไม่ให้แผนจนกว่าอาการจะหายและแพทย์อนุญาต</p>
           <Button tone="plain" onClick={() => go('assess', 1)}>
-            ตอบเรื่องอาการใหม่
+            ตอบคำถามเรื่องอาการอีกครั้ง
           </Button>
         </main>
       )
@@ -55,15 +53,9 @@ export function Gate({ screening, today }: { screening: Blocked; today: string }
   }
 }
 
-function NeedsDoctor({ screening, today }: { screening: Blocked; today: string }) {
+function NeedsDoctor({ screening, today }: { screening: Extract<Blocked, { status: 'clearance' }>; today: string }) {
   const { holdSince } = useAppState()
-  const [on, setOn] = useState('')
-  const [upTo, setUpTo] = useState<Clearance['upTo'] | null>(null)
-  const [sure, setSure] = useState(false)
-  const [tried, setTried] = useState(false)
   const [mistake, setMistake] = useState(false)
-  const earliest = [addDays(today, -VALID_DAYS), holdSince ?? ''].sort().at(-1) ?? today
-  const dateError = !on ? 'ใส่วันที่พบแพทย์' : on > today ? 'วันที่ยังมาไม่ถึง' : on < earliest ? `ต้องเป็นวันที่ ${thaiDate(earliest, true)} หรือหลังจากนั้น` : undefined
   const measured = screening.reasons.some((r) => r.id === 'bp160' || r.id === 'hr100')
   return (
     <main className="wrap narrow stack">
@@ -71,6 +63,7 @@ function NeedsDoctor({ screening, today }: { screening: Blocked; today: string }
       <section>
         <p>จากคำตอบของคุณ มีเรื่องที่ควรให้แพทย์ประเมินก่อนออกกำลังกาย</p>
         <ReasonList items={screening.reasons} />
+        {screening.renew && <p className="note">คำอนุญาตครั้งก่อนใช้ไม่ได้แล้ว เพราะมีเรื่องใหม่เพิ่มเข้ามาหรือเกิน 12 เดือน จึงต้องถามแพทย์อีกครั้ง</p>}
         <p className="soft">แอปไม่ได้บอกว่าคุณเป็นโรคอะไร เพียงแต่เรื่องเหล่านี้ต้องใช้การตรวจจริง</p>
       </section>
 
@@ -91,42 +84,10 @@ function NeedsDoctor({ screening, today }: { screening: Blocked; today: string }
         </ul>
       </section>
 
-      <form
-        className="stack"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          setTried(true)
-          if (dateError || !upTo || !sure) return
-          update((s) => ({ ...s, clearance: { on, upTo } }))
-          go('result')
-        }}
-      >
+      <section>
         <h2>พบแพทย์แล้ว</h2>
-        <div className={`field ${tried && dateError ? 'has-error' : ''}`}>
-          <label htmlFor="clear-on">วันที่แพทย์ประเมิน</label>
-          <input id="clear-on" type="date" value={on} max={today} min={earliest} onChange={(e) => setOn(e.target.value)} aria-invalid={tried && dateError ? true : undefined} aria-describedby="clear-on-e" />
-          <p id="clear-on-e" className="error">
-            {tried ? dateError : ''}
-          </p>
-        </div>
-        <RadioGroup
-          legend="แพทย์อนุญาตถึงระดับไหน"
-          options={(['light', 'moderate', 'vigorous'] as const).map((v) => ({ value: v, label: INTENSITY_TEXT[v].name, hint: INTENSITY_TEXT[v].feel }))}
-          value={upTo}
-          onChange={setUpTo}
-          error={tried && !upTo ? 'เลือกระดับที่แพทย์บอก ถ้าไม่แน่ใจให้เลือกเบา' : undefined}
-        />
-        <div className={tried && !sure ? 'has-error' : ''}>
-          <label className="option">
-            <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
-            <span>แพทย์รู้เรื่องที่แอปแจ้งไว้ข้างบนแล้ว และอนุญาตให้ฉันออกกำลังกาย</span>
-          </label>
-          {tried && !sure && <p className="error">ต้องยืนยันข้อนี้ก่อน</p>}
-        </div>
-        <p className="soft">แอปบันทึกตามที่คุณยืนยัน ไม่ได้ตรวจสอบกับแพทย์</p>
-        <Button type="submit">บันทึกและดูผลประเมิน</Button>
-      </form>
+        <ClearanceForm today={today} onSaved={() => go('result')} />
+      </section>
 
       <div className="actions">
         <Button tone="quiet" onClick={() => go('assess')}>

@@ -61,6 +61,8 @@ export type Health = z.infer<typeof healthSchema>
 export const clearanceSchema = z.object({
   on: isoDate,
   upTo: z.enum(['light', 'moderate', 'vigorous']),
+  /** เรื่องสุขภาพที่แพทย์รู้ตอนอนุญาต เรื่องที่เพิ่มมาทีหลังต้องยืนยันใหม่ */
+  covers: z.array(z.string().min(1).max(40)).max(60),
 })
 export type Clearance = z.infer<typeof clearanceSchema>
 
@@ -115,6 +117,8 @@ export const entrySchema = z.object({
   exerciseId: id,
   /** ช่วงจำนวนครั้งที่แผนกำหนดในวันนั้น */
   target: z.tuple([z.number(), z.number()]).optional(),
+  /** จำนวนเซ็ตที่แผนกำหนด ใช้ดูว่าทำครบจริงก่อนเพิ่มน้ำหนัก */
+  planned: z.number().int().min(1).max(12).optional(),
   sets: z.array(setLogSchema).max(12),
   feel: z.enum(['easy', 'right', 'hard']).optional(),
   pain: z.number().int().min(0).max(10).optional(),
@@ -149,6 +153,10 @@ export const activeSchema = z.object({
   /** ท่าที่เปลี่ยนระหว่างฝึกครั้งนี้ มีผลกับแผนเมื่อจบการฝึก รายการท่าจึงไม่ขยับกลางคัน */
   swaps: z.record(id, id),
   cardioDone: z.number().min(0).max(600).optional(),
+  /** เวลาที่บันทึกผลล่าสุด ใช้เป็นเวลาจบเมื่อกลับมาปิดการฝึกทีหลัง */
+  touchedAt: z.iso.datetime().optional(),
+  /** นาฬิกาคาร์ดิโอ โหลดหน้าใหม่แล้วเวลายังเดินต่อ */
+  timer: z.object({ step: z.number().int().min(0).max(100), done: z.number().min(0).max(86_400), since: z.iso.datetime().nullable() }).optional(),
 })
 export type ActiveSession = z.infer<typeof activeSchema>
 

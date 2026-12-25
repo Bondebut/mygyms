@@ -8,15 +8,17 @@ export function Button({ tone = 'main', className = '', ...rest }: ButtonHTMLAtt
   return <button type="button" {...rest} className={`btn btn-${tone} ${className}`} />
 }
 
+/** หน้าแรกหลังเปิดแอปไม่แย่งโฟกัส หน้าต่อจากนั้นทุกหน้าได้โฟกัสที่หัวข้อ */
+let opened = false
+export const markOpened = () => {
+  opened = true
+}
+
 /** หัวข้อของหน้า รับโฟกัสเมื่อเปลี่ยนหน้า เพื่อให้โปรแกรมอ่านหน้าจออ่านต่อจากตรงนี้ */
 export function PageTitle({ children, focusKey }: { children: ReactNode; focusKey?: string | number }) {
   const ref = useRef<HTMLHeadingElement>(null)
-  const first = useRef(true)
   useEffect(() => {
-    if (first.current) {
-      first.current = false
-      if (focusKey === undefined) return
-    }
+    if (!opened) return
     ref.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
   }, [focusKey])
@@ -25,6 +27,19 @@ export function PageTitle({ children, focusKey }: { children: ReactNode; focusKe
       {children}
     </h1>
   )
+}
+
+/** พาไปช่องแรกที่ต้องแก้ เรียกหลังตั้งค่าข้อผิดพลาดแล้ว */
+export const focusFirstError = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.has-error input, .has-error select')?.focus())
+
+/** ปุ่มที่โผล่มาแทนที่ปุ่มเดิม รอครึ่งวินาทีก่อนรับการแตะ กันแตะซ้ำแล้วบันทึกเกิน */
+export function SafeButton({ onClick, ...rest }: Parameters<typeof Button>[0]) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setArmed(true), 500)
+    return () => clearTimeout(t)
+  }, [])
+  return <Button {...rest} aria-disabled={armed ? undefined : true} onClick={armed ? onClick : undefined} />
 }
 
 interface NumProps {

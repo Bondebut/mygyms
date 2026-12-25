@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
-import { addDays, daysBetween, toIsoDate } from '../domain/dates'
-import { buildProgram, programStart, sessionDate, type Program, type Session } from '../domain/plan'
+import { addDays, daysBetween, logDay } from '../domain/dates'
+import { buildProgram, lightSession, programStart, sessionDate, type Program, type Session } from '../domain/plan'
+import { earnVigorous } from '../domain/progression'
 import type { AppState, SessionLog } from '../domain/schema'
 import { screen, type Permit, type Screening } from '../domain/screening'
 import { fitFor, type Fit } from '../domain/select'
+import { finish, hasWork } from './actions'
 
-export const logDay = (l: Pick<SessionLog, 'startedAt'>) => toIsoDate(new Date(l.startedAt))
 
 export interface View {
   today: string
@@ -30,16 +31,17 @@ export function derive(s: AppState, today: string): View {
     if (screening.status !== 'ok') return { ...none, screening }
     const fit = fitFor(s.profile, screening, s.excluded)
     if (!s.goal) return { ...none, screening, permit: screening, fit }
-    const program = buildProgram({ profile: s.profile, permit: screening, goal: s.goal, swaps: s.swaps, excluded: s.excluded })
     const start = programStart(s.goal, s.shiftDays)
     const since = s.goal.startOn
     const week = Math.floor(daysBetween(start, today) / 7) + 1
+    const permit = earnVigorous(screening, s.logs, today, week)
+    const program = buildProgram({ profile: s.profile, permit, goal: s.goal, swaps: s.swaps, excluded: s.excluded })
     // เมื่อถอยแผนกลับมาทำสัปดาห์เดิมซ้ำ บันทึกรอบก่อนต้องไม่นับว่าทำแล้ว
     const counts = (l: SessionLog) => logDay(l) >= (l.week < week ? since : addDays(start, (l.week - 1) * 7))
     return {
       today,
       screening,
-      permit: screening,
+      permit,
       program,
       fit,
       start,
@@ -54,6 +56,25 @@ export function derive(s: AppState, today: string): View {
 }
 
 export const useView = (s: AppState, today: string) => useMemo(() => derive(s, today), [s, today])
+
+/** การฝึกที่ทำค้างอยู่ ตามแผนปัจจุบัน */
+export function activeSession(v: View, a: AppState['active']): Session | null {
+  const found = v.program?.weeks.flatMap((w) => w.sessions).find((x) => x.id === a?.sessionId)
+  return found ? (a?.light ? lightSession(found) : found) : null
+}
+
+/** ปิดการฝึกที่ค้างอยู่ก่อนแก้ข้อมูลที่เปลี่ยนแผน เซ็ตที่บันทึกไปแล้วต้องไม่หาย */
+export function settle(s: AppState, today: string): AppState {
+  if (!s.active) return s
+  const session = activeSession(derive(s, today), s.active)
+  return session && hasWork(s.active) ? finish(s, session, { now: new Date().toISOString(), today, stopped: 'time', late: true }) : { ...s, active: null }
+}
+
+/** จำนวนครั้งที่ฝึกเทียบกับแผน เปลี่ยนวันฝึกกลางแผนแล้วตัวเลขต้องไม่เกินทั้งหมด */
+export function tally(v: View): { done: number; total: number } {
+  const total = (v.program?.weeks ?? []).reduce((t, w) => t + Math.max(w.sessions.length, [...v.done].filter((id) => id.startsWith(`w${w.index}-`)).length), 0)
+  return { done: v.done.size, total }
+}
 
 /** การฝึกที่ควรทำวันนี้ และครั้งถัดไปหลังจากวันนี้ */
 export function agenda(v: View): { today: Session | null; next: { session: Session; on: string } | null } {

@@ -1,15 +1,15 @@
 import { useState } from 'react'
-import { addDays, thaiDate } from '../../domain/dates'
+import { addDays, logDay, thaiDate } from '../../domain/dates'
 import { EXERCISE_BY_ID } from '../../domain/exercises'
-import { METRIC_INFO } from '../../domain/goals'
-import { METRICS, type AppState, type Metric } from '../../domain/schema'
+import { METRIC_INFO, testOk } from '../../domain/goals'
+import { METRICS, type AppState, type Measure, type Metric, type Profile, type SessionLog } from '../../domain/schema'
 import type { Permit } from '../../domain/screening'
 import { exerciseTrend, weeklyStats } from '../../domain/stats'
-import { addMeasure, newId } from '../../state/actions'
-import { logDay, type View } from '../../state/derive'
+import { addMeasure, newId, removeLog, removeMeasure } from '../../state/actions'
+import type { View } from '../../state/derive'
 import { update } from '../../state/store'
 import { BarChart, LineChart } from '../Chart'
-import { Button, NumberField, PageTitle, SourceLink, parseNumber } from '../kit'
+import { Button, Dialog, NumberField, PageTitle, SourceLink, focusFirstError, parseNumber } from '../kit'
 import { go } from '../route'
 
 const STOP_TEXT = { symptom: 'หยุดเพราะมีอาการ', pain: 'หยุดเพราะเจ็บ', time: 'จบก่อนครบ' } as const
@@ -21,6 +21,7 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
   const noWeight = !(view.permit?.weightTalkOk ?? !state.profile?.health.conditions.includes('eatingDisorder'))
   const shown = (m: Metric) => !(noWeight && (m === 'weight' || m === 'waist'))
   const withData = METRICS.filter((m) => shown(m) && measures.some((x) => x.metric === m))
+  const [gone, setGone] = useState<{ measure: Measure } | { log: SessionLog } | null>(null)
   const trained = [...new Set(logs.flatMap((l) => l.entries.filter((e) => e.sets.length).map((e) => e.exerciseId)))].filter((id) => EXERCISE_BY_ID.has(id))
 
   return (
@@ -45,11 +46,26 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
               points={list}
               {...(isGoal ? { target: outcome.to, endOn: addDays(goal.startOn, goal.weeks * 7) } : {})}
             />
+            <details>
+              <summary>ลบค่าที่บันทึกผิด</summary>
+              <ul className="links">
+                {list.toReversed().map((x) => (
+                  <li key={x.id}>
+                    <span>
+                      {thaiDate(x.on, true)} {x.value} {METRIC_INFO[m].unit}
+                    </span>
+                    <Button tone="plain" aria-label={`ลบ ${METRIC_INFO[m].name} ${x.value} วันที่ ${thaiDate(x.on, true)}`} onClick={() => setGone({ measure: x })}>
+                      ลบ
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </section>
         )
       })}
 
-      <MeasureForm today={today} permit={view.permit} first={outcome?.metric} hidden={(m) => !shown(m)} />
+      <MeasureForm today={today} permit={view.permit} limits={state.profile?.fitness.limitations ?? []} first={outcome?.metric} hidden={(m) => !shown(m)} />
 
       {weeks.length > 0 && (
         <section>
@@ -75,20 +91,54 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
               .slice(0, 30)
               .map((l) => (
                 <li key={l.id}>
-                  <span className="move-name">
-                    {l.title}
-                    {l.light && ' แบบเบา'}
+                  <span>
+                    <span className="move-name">
+                      {l.title}
+                      {l.light && ' แบบเบา'}
+                    </span>
+                    <span className="soft">
+                      {thaiDate(logDay(l), true)} ใช้เวลา {l.minutes} นาที{l.effort !== undefined && ` เหนื่อย ${l.effort} จาก 10`}
+                      {l.stopped && ` (${STOP_TEXT[l.stopped]})`}
+                    </span>
                   </span>
-                  <span className="soft">
-                    {thaiDate(logDay(l), true)} ใช้เวลา {l.minutes} นาที{l.effort !== undefined && ` เหนื่อย ${l.effort} จาก 10`}
-                    {l.stopped && ` (${STOP_TEXT[l.stopped]})`}
-                  </span>
+                  <Button tone="quiet" aria-label={`ลบ ${l.title} วันที่ ${thaiDate(logDay(l), true)}`} onClick={() => setGone({ log: l })}>
+                    ลบ
+                  </Button>
                 </li>
               ))}
           </ul>
           {logs.length > 30 && <p className="soft">แสดง 30 ครั้งล่าสุด ข้อมูลทั้งหมดอยู่ในไฟล์สำรอง</p>}
         </section>
       )}
+
+      <Dialog open={gone !== null} onClose={() => setGone(null)} title={gone && 'log' in gone ? 'ลบบันทึกการฝึกนี้' : 'ลบค่าที่วัดนี้'}>
+        {gone && (
+          <>
+            {'log' in gone ? (
+              <p>
+                {gone.log.title} วันที่ {thaiDate(logDay(gone.log), true)} จะหายไปจากผลลัพธ์และแผน กู้คืนไม่ได้ ท่าที่ตัดออกเพราะเจ็บจะยังไม่กลับมาเอง
+              </p>
+            ) : (
+              <p>
+                {METRIC_INFO[gone.measure.metric].name} {gone.measure.value} {METRIC_INFO[gone.measure.metric].unit} วันที่ {thaiDate(gone.measure.on, true)} จะหายไปและกู้คืนไม่ได้
+              </p>
+            )}
+            <div className="actions">
+              <Button tone="plain" onClick={() => setGone(null)}>
+                ไม่ลบ
+              </Button>
+              <Button
+                onClick={() => {
+                  update((s) => ('log' in gone ? removeLog(s, gone.log.id) : removeMeasure(s, gone.measure.id)))
+                  setGone(null)
+                }}
+              >
+                ลบ
+              </Button>
+            </div>
+          </>
+        )}
+      </Dialog>
     </main>
   )
 }
@@ -115,13 +165,11 @@ function Lifts({ state, ids }: { state: AppState; ids: string[] }) {
   )
 }
 
-function MeasureForm({ today, permit, first, hidden }: { today: string; permit: Permit | null; first: Metric | undefined; hidden: (m: Metric) => boolean }) {
+function MeasureForm({ today, permit, limits, first, hidden }: { today: string; permit: Permit | null; limits: Profile['fitness']['limitations']; first: Metric | undefined; hidden: (m: Metric) => boolean }) {
   const options = METRICS.filter((m) => {
     if (hidden(m)) return false
-    const info = METRIC_INFO[m]
-    if (!info.test) return true
     // ทดสอบสมรรถภาพได้เฉพาะเมื่อผ่านการคัดกรองแล้ว
-    return permit?.selfTestOk === true && !((m === 'pushups' || m === 'plank') && permit.banned.has('floor'))
+    return !METRIC_INFO[m].test || (permit !== null && testOk(m, permit, limits))
   })
   const [metric, setMetric] = useState<Metric | ''>(first && options.includes(first) ? first : (options[0] ?? ''))
   const [text, setText] = useState('')
@@ -140,6 +188,7 @@ function MeasureForm({ today, permit, first, hidden }: { today: string; permit: 
           const n = parseNumber(text)
           if (n === null || n < info.min || n > info.max) {
             setError(`ใส่ตัวเลขระหว่าง ${info.min} ถึง ${info.max}`)
+            focusFirstError()
             return
           }
           update((s) => addMeasure(s, { id: newId(), on: today, metric, value: Math.round(n * 10) / 10 }))

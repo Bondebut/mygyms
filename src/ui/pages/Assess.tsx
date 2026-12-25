@@ -5,8 +5,12 @@ import {
   type Fitness, type Health, type Modality, type Profile, type Setup,
 } from '../../domain/schema'
 import { EQUIPMENT, LIMITATIONS, type Equipment, type Limitation } from '../../domain/types'
+import { noBreak } from '../../domain/thai'
+import { hold, syncMeasures } from '../../state/actions'
+import { settle } from '../../state/derive'
 import { update, useAppState } from '../../state/store'
-import { Alert, Button, Call1669, CheckGroup, NumberField, PageTitle, RadioGroup, parseNumber } from '../kit'
+import { DeleteAll, ImportBackup } from '../Data'
+import { Alert, Button, Call1669, CheckGroup, NumberField, PageTitle, RadioGroup, focusFirstError, parseNumber } from '../kit'
 import { clearDraft, readDraft, saveDraft } from '../draft'
 import { go } from '../route'
 import { CONDITION_TEXT, FALL_TEXT, GEAR_TEXT, LIMIT_TEXT, MED_TEXT, MODALITY_TEXT, SYMPTOM_TEXT, URGENT_TEXT } from '../text'
@@ -160,9 +164,10 @@ function toProfile(d: Draft, today: string): Profile | null {
   return parsed.success ? parsed.data : null
 }
 
-function readAnswers(): { step: number; draft: Draft } | null {
+/** คำตอบที่ค้างไว้จากวันก่อนใช้ต่อไม่ได้ เพราะอาการอาจเปลี่ยนไปแล้ว */
+function readAnswers(today: string): { step: number; draft: Draft } | null {
   const raw = readDraft()
-  if (typeof raw !== 'object' || raw === null || !('draft' in raw) || !('step' in raw)) return null
+  if (typeof raw !== 'object' || raw === null || !('draft' in raw) || !('step' in raw) || !('on' in raw) || raw.on !== today) return null
   const step = Math.min(STEPS.length - 1, Math.max(0, Math.floor(Number(raw.step)) || 0))
   return { step, draft: { ...BLANK, ...(raw.draft as Draft) } }
 }
@@ -188,9 +193,10 @@ const keepModality = (d: Draft): Draft => (d.modality && !canUse(d.modality, d.e
  */
 export function Assess({ today, only }: { today: string; only: number | null }) {
   const { profile } = useAppState()
-  const [saved] = useState(() => (profile ? null : readAnswers()))
+  const [saved] = useState(() => (only === null ? readAnswers(today) : null))
   const [d, setD] = useState<Draft>(() => {
-    if (!profile) return saved?.draft ?? BLANK
+    if (saved) return saved.draft
+    if (!profile) return BLANK
     const old = fromProfile(profile)
     // อาการต้องตอบใหม่ทุกครั้ง ไม่เติมคำตอบเดิมไว้ให้
     return only === null || only === 1 ? { ...old, urgent: null, symptoms: null } : old
@@ -203,9 +209,37 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
   }
 
   useEffect(() => {
-    if (profile) return
-    saveDraft({ step, draft: d })
-  }, [d, step, profile])
+    if (only === null) saveDraft({ on: today, step, draft: d })
+  }, [d, step, only, today])
+  useEffect(() => clearDraft, [])
+
+  // ปุ่มย้อนกลับของเครื่องพาไปขั้นก่อนหน้า ไม่ใช่ออกจากแบบประเมิน
+  useEffect(() => {
+    if (only !== null) return
+    const back = (e: PopStateEvent) => {
+      const at: unknown = (e.state as { step?: unknown } | null)?.step ?? 0
+      if (typeof at !== 'number') return
+      setErrors({})
+      setStep(Math.min(STEPS.length - 1, Math.max(0, at)))
+    }
+    addEventListener('popstate', back)
+    return () => removeEventListener('popstate', back)
+  }, [only])
+  const forward = (to: number) => {
+    setStep(to)
+    try {
+      history.pushState({ step: to }, '')
+    } catch {
+      // บางกรอบไม่ให้แก้ประวัติหน้า ปุ่มย้อนกลับในหน้ายังใช้ได้
+    }
+  }
+  const backward = () => {
+    if ((history.state as { step?: unknown } | null)?.step === step) history.back()
+    else {
+      setErrors({})
+      setStep(step - 1)
+    }
+  }
 
   const urgentNow = step === 1 && (d.urgent?.length ?? 0) > 0
 
@@ -213,12 +247,11 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
     const e = validate(step, d, Number(today.slice(0, 4)))
     setErrors(e)
     if (Object.values(e).some(Boolean)) {
-      // พาไปช่องแรกที่ต้องแก้
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('.has-error input')?.focus())
+      focusFirstError()
       return
     }
     if (only === null && step < STEPS.length - 1) {
-      setStep(step + 1)
+      forward(step + 1)
       return
     }
     // คำตอบบางข้อขึ้นกับข้ออื่น เช่น เปลี่ยนเพศแล้วต้องตอบเรื่องตั้งครรภ์ จึงตรวจทุกขั้นก่อนบันทึก
@@ -229,8 +262,11 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
       return
     }
     const urgent = p.health.urgent.length > 0
-    update((s) => ({ ...s, profile: p, active: null, holdSince: urgent ? today : s.holdSince }))
-    clearDraft()
+    update((s) => {
+      const b = settle(s, today)
+      const next = b.profile ? syncMeasures({ ...b, profile: p }, b.profile, today) : { ...b, profile: p }
+      return urgent ? hold(next, today) : next
+    })
     go(only === null || urgent ? 'result' : 'me')
   }
 
@@ -279,7 +315,7 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
           <>
             <PageTitle focusKey="s1">ช่วงนี้มีอาการเหล่านี้ไหม</PageTitle>
             <CheckGroup
-              legend="กำลังเป็นอยู่ตอนนี้"
+              legend="กำลังเป็นอยู่ หรือเพิ่งเป็นในไม่กี่วันนี้"
               options={URGENT_SIGNS.map((v) => ({ value: v, label: URGENT_TEXT[v] }))}
               none="ไม่มีข้อไหนเลย"
               value={d.urgent}
@@ -293,7 +329,7 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
               </Alert>
             )}
             <CheckGroup
-              legend="เคยเป็นหรือเป็นบ่อยใน 3 เดือนที่ผ่านมา"
+              legend="ใน 3 เดือนที่ผ่านมา เคยมีอาการเหล่านี้ไหม แม้เพียงครั้งเดียว"
               options={SYMPTOMS.map((v) => ({ value: v, label: SYMPTOM_TEXT[v] }))}
               none="ไม่มีข้อไหนเลย"
               value={d.symptoms}
@@ -305,11 +341,11 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
 
         {step === 2 && (
           <>
-            <PageTitle focusKey="s2">โรคประจำตัวและยา</PageTitle>
+            <PageTitle focusKey="s2">สุขภาพและยาที่ใช้</PageTitle>
             <CheckGroup
-              legend="แพทย์เคยบอกว่ามีข้อไหนบ้าง"
+              legend="มีหรือเคยมีข้อไหนบ้าง"
               options={CONDITIONS.map((v) => ({ value: v, label: CONDITION_TEXT[v] }))}
-              none="ไม่มีโรคประจำตัว"
+              none="ไม่มีข้อไหนเลย"
               value={d.conditions}
               onChange={(v) => set('conditions', v)}
               error={errors.conditions}
@@ -368,11 +404,11 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
             )}
             <RadioGroup
               legend="เคยฝึกกล้ามเนื้อไหม"
-              hint="เช่น ยกน้ำหนัก ใช้เครื่องในยิม หรือวิดพื้นและสควอทเป็นประจำ"
+              hint={noBreak('เช่น ยกน้ำหนัก ใช้เครื่องในยิม หรือวิดพื้นและสควอทเป็นประจำ')}
               options={[
                 { value: 'none', label: 'ไม่เคย หรือหยุดไปนานเกิน 6 เดือน' },
-                { value: 'some', label: 'ฝึกมาบ้าง ไม่ถึง 6 เดือน' },
-                { value: 'regular', label: 'ฝึกสม่ำเสมอเกิน 6 เดือน และคุมท่าหลักได้ดี' },
+                { value: 'some', label: 'ฝึกมาบ้าง แต่ไม่ถึง 6 เดือน ไม่สม่ำเสมอ หรือยังไม่มั่นใจท่า' },
+                { value: 'regular', label: noBreak('ฝึกสม่ำเสมอเกิน 6 เดือน และมั่นใจท่าพื้นฐาน เช่น สควอทและเดดลิฟต์') },
               ]}
               value={d.strength}
               onChange={(v) => set('strength', v)}
@@ -394,7 +430,7 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
             <PageTitle focusKey="s4">มีส่วนไหนที่เจ็บหรือเคยเจ็บไหม</PageTitle>
             <CheckGroup
               legend="เลือกทุกส่วนที่มีปัญหา"
-              hint="แอปจะไม่เลือกท่าที่ลงน้ำหนักกับส่วนนั้น"
+              hint="แอปจะเลี่ยงท่าที่ใช้ส่วนนั้นหนัก แต่บางท่ายังใช้อยู่บ้าง ถ้าเจ็บระหว่างทำให้หยุดท่านั้น"
               columns
               options={LIMITATIONS.map((v) => ({ value: v, label: LIMIT_TEXT[v] }))}
               none="ไม่มี"
@@ -419,7 +455,7 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
               <div className="note">
                 <p>ถ้าบวม ร้อน ข้อล็อก ลงน้ำหนักไม่ได้ หรือเจ็บจากอุบัติเหตุ ควรให้แพทย์ตรวจก่อนเริ่มฝึก</p>
                 {d.parts?.includes('lowBack') && d.now.lowBack === 'now' && <p>ปวดหลังพร้อมมีไข้ พักแล้วไม่ดีขึ้น ปวดมากขึ้นเร็ว หรือน้ำหนักลดโดยไม่ตั้งใจ ก็ควรพบแพทย์ก่อนเช่นกัน</p>}
-                {d.parts?.includes('ankle') && d.now.ankle === 'now' && <p>เพิ่งข้อเท้าพลิกแล้วเดินไม่ถึง 4 ก้าว หรือกดเจ็บที่ตาตุ่ม ควรตรวจว่ากระดูกหักหรือไม่</p>}
+                {d.parts?.includes('ankle') && d.now.ankle === 'now' && <p>ถ้าเพิ่งข้อเท้าพลิกแล้วเจ็บจนเดินลงน้ำหนัก 4 ก้าวไม่ไหว หรือกดที่ตาตุ่มแล้วเจ็บ ควรให้แพทย์ตรวจว่ากระดูกหักหรือไม่</p>}
               </div>
             )}
           </>
@@ -494,10 +530,7 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
             step > 0 && (
               <Button
                 tone="plain"
-                onClick={() => {
-                  setErrors({})
-                  setStep(step - 1)
-                }}
+                onClick={backward}
               >
                 ย้อนกลับ
               </Button>
@@ -508,6 +541,17 @@ export function Assess({ today, only }: { today: string; only: number | null }) 
           </button>
         </div>
       </form>
+      {!profile && step === 0 && (
+        <section className="aside">
+          <p>เคยใช้แอปนี้และมีไฟล์สำรองอยู่แล้ว นำเข้าได้เลย ไม่ต้องตอบใหม่</p>
+          <ImportBackup onDone={() => go('today')} />
+        </section>
+      )}
+      {!profile && (
+        <div className="aside">
+          <DeleteAll today={today} tone="quiet" />
+        </div>
+      )}
     </main>
   )
 }

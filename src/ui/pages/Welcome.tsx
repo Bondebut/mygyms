@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { askToPersist, update } from '../../state/store'
-import { Button, Icon } from '../kit'
+import { shouldInstallFirst } from '../installed'
+import { Button, Icon, focusFirstError } from '../kit'
 import { FigureStill } from '../figure/Figure'
 import { go } from '../route'
 
@@ -9,6 +10,7 @@ export function Welcome() {
   const [consent, setConsent] = useState(false)
   const [tried, setTried] = useState(false)
   const ready = adult && consent
+  const [installFirst] = useState(shouldInstallFirst)
   return (
     <main className="welcome">
       <header className="field-hero">
@@ -32,7 +34,7 @@ export function Welcome() {
           <ul className="ticks">
             <li><Icon name="check" />คัดกรองสุขภาพก่อน ถ้ามีเรื่องที่ควรให้แพทย์ดู แอปจะบอกและยังไม่ให้แผน</li>
             <li><Icon name="check" />เลือกท่าตามอุปกรณ์ที่มี วันที่ว่าง และส่วนที่เคยเจ็บ</li>
-            <li><Icon name="check" />ไม่รับเป้าหมายที่เร็วหรือหนักเกินไป พร้อมเสนอเป้าที่ทำได้จริง</li>
+            <li><Icon name="check" />ไม่รับเป้าหมายที่เร็วหรือหนักเกินไป พร้อมเสนอเป้าที่เหมาะกว่า</li>
           </ul>
           <p className="soft">แอปนี้ใช้วางแผนออกกำลังกายเพื่อสุขภาพทั่วไป ไม่ได้วินิจฉัยหรือรักษาโรค และใช้แทนคำแนะนำของแพทย์ไม่ได้</p>
         </section>
@@ -50,6 +52,9 @@ export function Welcome() {
 
         <section className={`consent ${tried && !ready ? 'has-error' : ''}`}>
           <h2>ก่อนเริ่ม</h2>
+          {installFirst && (
+            <p className="note">ใช้ iPhone หรือ iPad ควรติดตั้งก่อนเริ่มตอบ โดยแตะปุ่มแชร์ใน Safari เลือก “เพิ่มไปยังหน้าจอโฮม” แล้วเปิดแอปจากหน้าจอโฮม เพราะแอปบนหน้าจอโฮมเก็บข้อมูลแยกจาก Safari</p>
+          )}
           <label className="option">
             <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
             <span>ฉันอายุครบ 20 ปีแล้ว</span>
@@ -67,7 +72,10 @@ export function Welcome() {
             className="wide"
             onClick={() => {
               setTried(true)
-              if (!ready) return
+              if (!ready) {
+                focusFirstError()
+                return
+              }
               askToPersist()
               update((s) => ({ ...s, consentAt: new Date().toISOString() }))
               go('assess')

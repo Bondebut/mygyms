@@ -4,7 +4,7 @@ import { getExercise } from './exercises'
 import type { Goal, GoalType, Modality, Profile } from './schema'
 import { within, type Intensity, type Permit, type Reason } from './screening'
 import { fitFor, pool, usable, type Fit } from './select'
-import type { Exercise, Level, Muscle, Pattern } from './types'
+import type { Exercise, Level, Limitation, Muscle, Pattern } from './types'
 
 /**
  * จัดแผนจากกฎที่ตรวจสอบได้ ข้อมูลชุดเดิมให้แผนเดิมเสมอ ไม่มีการสุ่มและไม่ใช้ AI
@@ -70,7 +70,7 @@ export const PHASE_NAME = { 1: 'ปูพื้นฐาน', 2: 'เพิ่�
 export const FOCUS_NAME: Record<Focus, string> = {
   full: 'ทั้งตัว',
   upper: 'ช่วงบน',
-  lower: 'ขาและสะโพก',
+  lower: 'ช่วงล่าง',
   cardio: 'คาร์ดิโอ',
   mobility: 'ทรงตัวและยืดเหยียด',
 }
@@ -438,6 +438,17 @@ export function jogAllowed(profile: Profile, permit: Permit, week: number): bool
   )
 }
 
+const hurts = (p: Profile, part: Limitation) => p.fitness.limitations.some((l) => l.part === part && l.now)
+
+/** คาร์ดิโอที่ใช้จริง ถ้าแบบที่เลือกไม่เหมาะกับสุขภาพตอนนี้ให้เปลี่ยนเป็นเดิน */
+export function cardioChoice(profile: Profile, permit: Permit): { modality: Modality; why?: string } {
+  const m = profile.setup.modality
+  if (m === 'rower' && permit.banned.has('spinal-flexion')) return { modality: 'walk', why: 'แผนเปลี่ยนจากกรรเชียงบกเป็นเดินเร็ว เพราะการดึงต้องงอหลังซ้ำๆ ซึ่งไม่เหมาะกับกระดูกบาง' }
+  if (m === 'rower' && hurts(profile, 'lowBack')) return { modality: 'walk', why: 'แผนเปลี่ยนจากกรรเชียงบกเป็นเดินเร็ว เพราะหลังส่วนล่างยังเจ็บอยู่' }
+  if (m === 'swim' && hurts(profile, 'shoulder')) return { modality: 'walk', why: 'แผนเปลี่ยนจากว่ายน้ำเป็นเดินเร็ว เพราะไหล่ยังเจ็บอยู่' }
+  return { modality: m }
+}
+
 interface CardioSlot {
   budget: number
   /** เป็นวันคาร์ดิโอโดยเฉพาะ ไม่ใช่ช่วงท้ายของวันฝึกกล้าม */
@@ -458,21 +469,22 @@ function growthSteps(level: Level, from: number, week: number): number {
 function aerobicMinutes(c: Ctx, week: number, slots: CardioSlot[]): number[] {
   const capacity = slots.reduce((s, x) => s + x.budget, 0)
   const now = weeklyActiveMinutes(c.profile.fitness)
-  const base = Math.min(capacity, Math.max(slots.length * 8, c.permit.regular ? Math.max(now, capacity * 0.7) : Math.min(now, capacity * 0.6), capacity * 0.4))
+  const base = Math.min(capacity, Math.max(slots.length * 8, c.permit.regular ? now : Math.min(now, capacity * 0.6), capacity * 0.4))
   const total = Math.min(capacity, base * 1.1 ** growthSteps(c.level, 1, week))
   return slots.map((s) => Math.max(5, Math.floor((total * s.budget) / capacity)))
 }
 
-function cardioPlan(c: Ctx, week: number, phase: number, slot: CardioSlot, minutes: number, outcome: Goal['outcome']): CardioPlan {
-  const m = c.profile.setup.modality
+function cardioPlan(c: Ctx, week: number, phase: number, slot: CardioSlot, minutes: number): CardioPlan {
+  const m = cardioChoice(c.profile, c.permit).modality
   const hardOk = c.permit.vigorousFromWeek !== null && week >= c.permit.vigorousFromWeek
   const easyStart = !c.permit.regular && week <= 2
   const intensity: Intensity = easyStart || !within('moderate', c.permit.ceiling) ? 'light' : 'moderate'
 
   if (m === 'jog' && slot.mayJog && jogAllowed(c.profile, c.permit, week) && minutes >= 10) {
-    const from = outcome?.metric === 'continuous' ? outcome.from : c.permit.regular ? 15 : 6
+    // แอปไม่รู้ว่าออกกำลังกายด้วยการวิ่งอยู่แล้วหรือไม่ จึงเริ่มสั้นไว้ก่อนทุกคน เป็นค่าที่แอปเลือก
+    const from = c.permit.regular ? 10 : 6
     const first = c.permit.vigorousFromWeek ?? 1
-    const jog = Math.min(minutes, Math.max(5, from) * 1.1 ** growthSteps(c.level, first, week))
+    const jog = Math.min(minutes, from * 1.1 ** growthSteps(c.level, first, week))
     if (jog >= minutes * 0.9) return { kind: 'walkjog', modality: 'jog', minutes, intensity: 'vigorous', vigorousMinutes: minutes }
     const hard = jog >= minutes * 0.6 ? 3 : jog >= minutes * 0.4 ? 2 : 1
     const count = Math.max(1, Math.floor(jog / hard))
@@ -549,7 +561,7 @@ export function buildProgram({ profile, permit, goal, swaps = {}, excluded = [] 
         const slot = slots[slotIndex] as CardioSlot
         const planned = minutes[slotIndex] ?? 5
         slotIndex++
-        cardio = cardioPlan(c, week, phase, slot, Math.max(5, Math.floor(planned * (lighter ? 0.7 : 1))), goal.outcome)
+        cardio = cardioPlan(c, week, phase, slot, Math.max(5, Math.floor(planned * (lighter ? 0.7 : 1))))
         if (cardio.intensity !== 'light') aerobic += cardio.minutes + cardio.vigorousMinutes
       }
       if (s.balance > 0) blocks.push({ type: 'balance', items: balanceItems(c, phase, s.nth, s.balance) })
@@ -612,6 +624,11 @@ function explain(c: Ctx, focus: Focus[], weeks: Week[]): Reason[] {
   if (c.permit.needsBalance && focus.length < 3) {
     out.push({ id: 'balance3', text: 'ควรฝึกทรงตัวอย่างน้อยสัปดาห์ละ 3 วัน เพิ่มวันฝึกอีกหนึ่งวันถ้าทำได้', source: 'who' })
   }
+  const { why } = cardioChoice(c.profile, c.permit)
+  if (why) out.push({ id: 'cardioSwap', text: why })
+  if (c.profile.setup.modality === 'bike' && c.permit.banned.has('unsteady')) {
+    out.push({ id: 'bikeFixed', text: 'ใช้จักรยานแบบอยู่กับที่เท่านั้น เพราะการล้มจากจักรยานอันตรายกว่าสำหรับคุณ' })
+  }
   if (c.profile.setup.modality === 'jog' && !jogAllowed(c.profile, c.permit, weeks.length)) {
     out.push({ id: 'nojog', text: 'แผนเปลี่ยนจากวิ่งเป็นเดินเร็ว เพราะข้อมูลสุขภาพของคุณยังไม่เหมาะกับแรงกระแทกหรือความหนักระดับวิ่ง', source: 'running' })
   } else if (c.profile.setup.modality === 'jog') {
@@ -634,6 +651,14 @@ export function lightSession(s: Session): Session {
     return { ...b, items: b.items.map((i) => ({ ...i, sets: Math.max(1, Math.round(i.sets * 0.6)), ...(i.reserve !== undefined ? { reserve: i.reserve + 1 } : {}) })) }
   })
   return { ...s, blocks, minutes: Math.ceil(blocks.reduce((t, b) => t + blockSeconds(b), 0) / 60) }
+}
+
+/** เปลี่ยนท่าแล้วปรับจำนวนให้ตรงชนิดของท่าใหม่ ท่าที่จับเวลากับท่าที่นับครั้งใช้หน่วยคนละแบบ */
+export function retarget(item: Item, exerciseId: string): Item {
+  const mode = getExercise(exerciseId).mode
+  const { reps, seconds, reserve, ...rest } = item
+  if (mode === 'time') return { ...rest, exerciseId, seconds: seconds ?? 20 }
+  return { ...rest, exerciseId, reps: reps ?? [6, 10], reserve: reserve ?? 3 }
 }
 
 export interface Segment {
@@ -671,7 +696,7 @@ export function vigorousDone(c: CardioPlan, minutes: number): number {
 /** กล้ามเนื้อมัดหลักที่ต้องพัก 48 ชั่วโมง ไม่นับแกนกลางและน่องซึ่งใช้งานทุกวันอยู่แล้ว */
 const RESTED = new Set<Muscle>(['quads', 'hamstrings', 'glutes', 'chest', 'back', 'shoulders'])
 const primeMuscles = (ids: readonly string[]) =>
-  new Set(ids.flatMap((id) => { const e = getExerciseOrNull(id); return e && (MAIN.has(e.pattern) || e.pattern === 'hip') ? e.muscles.filter((m) => RESTED.has(m)) : [] }))
+  new Set(ids.flatMap((id) => { const e = getExerciseOrNull(id); return e && (MAIN.has(e.pattern) || (e.pattern === 'hip' && e.loadable)) ? e.muscles.filter((m) => RESTED.has(m)) : [] }))
 
 /** กล้ามเนื้อที่เพิ่งฝึกเมื่อวานหรือวันนี้และจะถูกใช้ซ้ำในการฝึกครั้งนี้ */
 export function tooSoon(session: Session, recentExerciseIds: readonly string[]): Muscle[] {
