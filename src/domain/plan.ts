@@ -4,7 +4,7 @@ import { getExercise } from './exercises'
 import { goalOptions } from './goals'
 import type { Goal, GoalType, Modality, Profile } from './schema'
 import { within, type Intensity, type Permit, type Reason } from './screening'
-import { fitFor, hasGear, isSafe, pool, usable, type Fit } from './select'
+import { alternatives, fitFor, hasGear, isSafe, needsEasy, pool, usable, type Fit } from './select'
 import { TEMPLATE_BY_ID, type PlanTemplate, type Slot, type TemplateDay } from './templates'
 import type { Exercise, Level, Limitation, Muscle, Pattern } from './types'
 
@@ -221,9 +221,6 @@ interface Ctx {
   swaps: Readonly<Record<string, string>>
 }
 
-/** ผู้ที่ต้องเลือกแบบเบาก่อน */
-const needsEasy = (p: Permit) => p.age >= 60 || p.ceiling === 'light' || p.maternity || p.needsBalance
-
 /**
  * ระดับท่าสูงสุดของช่วงนั้น
  * ผู้เริ่มต้นจะได้ท่าน้ำหนักตัวที่ยากขึ้นเมื่อทำของเดิมได้ครบเท่านั้น (ดู progression.ts) ปฏิทินอย่างเดียวไม่เลื่อนระดับให้
@@ -236,12 +233,24 @@ function targetLevel(c: Ctx, phase: number): Level {
   return 3
 }
 
-/** ระดับท่าสูงสุดที่เสนอแทนให้เฉพาะวันได้ */
-export const levelCap = (level: Level, p: Permit): Level => (p.ceiling === 'light' || p.maternity ? 1 : needsEasy(p) && level > 2 ? 2 : level)
+/** วันดันกับวันดึงอยู่ติดกัน วันดึงจึงต้องไม่ใช้ท่าที่ลงไหล่ */
+export const fitsDay = (e: Exercise, focus: Focus) => focus !== 'pull' || !e.muscles.includes('shoulders')
+
+/** ท่าที่ผู้ใช้เลือกแทนท่านี้ได้ ไม่ซ้ำกับท่าที่มีอยู่แล้วในวันนั้น */
+export function swapChoices(id: string, x: { fit: Fit; level: Level; taken: readonly string[]; focus: Focus }): Exercise[] {
+  const max = Math.max(x.level, getExercise(id).level) as Level
+  return alternatives(id, x.fit, max).filter((e) => !x.taken.includes(e.id) && fitsDay(e, x.focus))
+}
+
+/** ท่าที่จะใช้ และท่าเดิมก่อนผู้ใช้เปลี่ยน */
+interface Choice {
+  e: Exercise
+  from: Exercise
+}
 
 const readyFor = (c: Ctx, e: Exercise) => c.level > 1 || e.level === 1 || e.loadable === true
 
-function choose(c: Ctx, pattern: Pattern, level: Level, used: ReadonlySet<string>, pick: number): Exercise | null {
+function choose(c: Ctx, pattern: Pattern, level: Level, used: ReadonlySet<string>, pick: number, focus: Focus): Choice | null {
   const easy = needsEasy(c.permit)
   const wantsLoad = c.goal === 'muscle' || c.goal === 'strength' || c.goal === 'lose'
   const score = (e: Exercise) =>
@@ -252,26 +261,29 @@ function choose(c: Ctx, pattern: Pattern, level: Level, used: ReadonlySet<string
     (e.traits?.includes('heavy') && c.goal === 'strength' ? 2 : 0) +
     (level === 1 && e.gear.every((g) => g.includes('machine')) ? 1 : 0)
   for (const p of [pattern, ...(FALLBACK[pattern] ?? [])]) {
-    const list = pool(p, c.fit, level).filter((e) => !used.has(e.id) && readyFor(c, e))
+    // ท่าที่ผู้ใช้เปลี่ยนออกไปแล้วต้องไม่กลับมาในช่องอื่นของวันเดียวกัน จึงดูว่าท่าปลายทางใช้ไปแล้วหรือยัง
+    const list = pool(p, c.fit, level).flatMap((from) => {
+      const e = swapped(c, from, focus)
+      return used.has(e.id) || !readyFor(c, from) ? [] : [{ e, from }]
+    })
     if (!list.length) continue
-    const ranked = list.map((e, i) => ({ e, i, s: score(e) })).sort((a, b) => b.s - a.s || a.i - b.i)
+    const ranked = list.map((x, i) => ({ x, i, s: score(x.from) })).sort((a, b) => b.s - a.s || a.i - b.i)
     const best = ranked[0]?.s ?? 0
     const near = ranked.filter((r) => best - r.s <= 2)
-    const e = near[pick % near.length]?.e
-    if (!e) continue
-    return swapped(c, e, used)
+    const x = near[pick % near.length]?.x
+    if (x) return x
   }
   return null
 }
 
 /** ท่าที่ผู้ใช้เปลี่ยนเองหรือเลื่อนระดับแล้ว ไล่ต่อได้หลายทอด แต่ต้องผ่านกฎความปลอดภัยทุกครั้ง */
-function swapped(c: Ctx, e: Exercise, used: ReadonlySet<string>): Exercise {
+function swapped(c: Ctx, e: Exercise, focus: Focus): Exercise {
   let current = e
   const seen = new Set([e.id])
   for (let to = c.swaps[current.id]; to && !seen.has(to); to = c.swaps[current.id]) {
     seen.add(to)
     const next = getExerciseOrNull(to)
-    if (!next || used.has(to) || !usable(next, c.fit, 3)) break
+    if (!next || !usable(next, c.fit, 3) || !fitsDay(next, focus)) break
     current = next
   }
   return current
@@ -286,14 +298,15 @@ const getExerciseOrNull = (id: string): Exercise | null => {
 }
 
 /** ท่าตามแผนสำเร็จรูป ใช้ตัวเลือกแรกที่เหมาะกับผู้ใช้ ถ้าไม่มีเลยจึงให้กฎปกติเลือกแทน */
-function fromSlot(c: Ctx, [pattern, ...ids]: Slot, level: Level, used: ReadonlySet<string>, focus: Focus): Exercise | null {
+function fromSlot(c: Ctx, [pattern, ...ids]: Slot, level: Level, used: ReadonlySet<string>, focus: Focus): Choice | null {
   for (const id of ids) {
-    const e = getExercise(id)
-    if (!used.has(id) && usable(e, c.fit, level) && readyFor(c, e)) return swapped(c, e, used)
+    const from = getExercise(id)
+    if (!usable(from, c.fit, level) || !readyFor(c, from)) continue
+    const e = swapped(c, from, focus)
+    if (!used.has(e.id)) return { e, from }
   }
-  const e = choose(c, pattern, level, used, 0)
-  // วันดันกับวันดึงอยู่ติดกัน วันดึงจึงต้องไม่ใช้ท่าที่ลงไหล่
-  return focus === 'pull' && e?.muscles.includes('shoulders') ? null : e
+  const x = choose(c, pattern, level, used, 0, focus)
+  return x && fitsDay(x.e, focus) ? x : null
 }
 
 // ───────── จำนวนเซ็ต ครั้ง และเวลา ─────────
@@ -354,15 +367,25 @@ function strengthItems(c: Ctx, focus: Focus, nth: number, phase: number, rotatio
   let left = budget
   for (const [order, slot] of slots.entries()) {
     const pattern = slot[0]
-    const e = moves ? fromSlot(c, slot as Slot, level, used, focus) : choose(c, pattern, level, used, MAIN.has(pattern) ? nth % 2 : (nth % 2) + rotation)
-    if (!e) continue
+    const x = moves ? fromSlot(c, slot as Slot, level, used, focus) : choose(c, pattern, level, used, MAIN.has(pattern) ? nth % 2 : (nth % 2) + rotation, focus)
+    if (!x) continue
+    const { e, from } = x
     const target = prescribe(c, e, phase, order, budget < 20 * 60)
     const base = { ...target, sets: Math.min(2, target.sets) }
     const cost = itemSeconds(base)
     if (cost > left) {
-      // อย่างน้อยต้องได้สามท่า ถ้าเวลาน้อยมากให้เหลือท่าละเซ็ต
       const one = { ...base, sets: 1 }
-      if (items.length < 3 && itemSeconds(one) <= left) {
+      const fits = (i: Item) => itemSeconds({ ...i, sets: 2 }) <= left || (items.length < 3 && itemSeconds({ ...i, sets: 1 }) <= left)
+      // ท่าที่ผู้ใช้เลือกแทนอาจนานกว่าเดิม ถ้าท่าเดิมมีที่ในวันนี้ ท่าใหม่ต้องได้อยู่ด้วย จึงลดเซ็ตแทนการตัดออก
+      const own = e !== from && fits(prescribe(c, from, phase, order, budget < 20 * 60))
+      for (let k = items.length - 1; own && k >= 0 && itemSeconds(one) > left; k--) {
+        const i = items[k] as Item
+        if (i.sets < 2) continue
+        items[k] = { ...i, sets: 1 }
+        left += itemSeconds(i) - itemSeconds(items[k] as Item)
+      }
+      // อย่างน้อยต้องได้สามท่า ถ้าเวลาน้อยมากให้เหลือท่าละเซ็ต
+      if ((own || items.length < 3) && itemSeconds(one) <= left) {
         used.add(e.id)
         full.push(one)
         items.push(one)
@@ -453,10 +476,13 @@ function gentleItems(c: Ctx, phase: number, nth: number, budget: number): Item[]
   const out: Item[] = []
   let left = budget
   for (const p of ['hip', 'core-front', 'calf', 'core-side'] as const) {
-    const e = choose(c, p, 1, used, nth)
-    if (!e) continue
-    const item: Item = e.mode === 'time' ? { exerciseId: e.id, sets: 2, seconds: phase === 1 ? 15 : 20, rest: 60 } : { exerciseId: e.id, sets: 2, reps: [8, 10], rest: 60, reserve: 4 }
-    if (itemSeconds(item) > left) continue
+    const x = choose(c, p, 1, used, nth, 'mobility')
+    if (!x) continue
+    const { e, from } = x
+    const two: Item = e.mode === 'time' ? { exerciseId: e.id, sets: 2, seconds: phase === 1 ? 15 : 20, rest: 60 } : { exerciseId: e.id, sets: 2, reps: [8, 10], rest: 60, reserve: 4 }
+    const one = { ...two, sets: 1 }
+    const item = itemSeconds(two) <= left ? two : e !== from && itemSeconds(one) <= left ? one : null
+    if (!item) continue
     used.add(e.id)
     out.push(item)
     left -= itemSeconds(item)
@@ -662,7 +688,7 @@ export function checkTemplate(t: PlanTemplate, profile: Profile, permit: Permit,
     const used = new Set<string>()
     for (const slot of d.moves) {
       const want = getExercise(slot[1])
-      const got = fromSlot(c, slot, targetLevel(c, 1), used, d.focus)
+      const got = fromSlot(c, slot, targetLevel(c, 1), used, d.focus)?.e
       if (got) used.add(got.id)
       if (got?.id !== want.id && !changes.has(want.id)) changes.set(want.id, { from: want.id, to: got?.id ?? null, reason: reason(want) })
     }

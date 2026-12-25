@@ -28,19 +28,19 @@ interface Props {
 }
 
 /** สิ่งที่จะเปลี่ยนในครั้งหน้าจากผลของวันนี้ ท่าที่ใช้ความหนักเท่าเดิมไม่ต้องบอก */
-function changesNext({ session, active, logs, fit, today }: Omit<Props, 'skipped' | 'onSave'>): string[] {
-  const hurt = active.entries.filter((e) => (e.pain ?? 0) > PAIN_OK).map((e) => `แผนจะไม่ใส่${getExercise(e.exerciseId).name}อีกเพราะเจ็บ เปลี่ยนใจได้ที่หน้าข้อมูลของฉัน`)
+function changesNext({ session, active, logs, fit, today }: Omit<Props, 'skipped' | 'onSave'>): { lines: string[]; harder: boolean } {
+  const hurt = active.entries.filter((e) => (e.pain ?? 0) > PAIN_OK).map((e) => `แผนจะไม่ใส่ท่า ${getExercise(e.exerciseId).name} อีกเพราะเจ็บ เปลี่ยนใจได้ที่หน้าข้อมูลของฉัน`)
   // แบบเบาและแบบไม่ใช้อุปกรณ์ไม่ได้ใช้ตัดสินความหนักของแผน
-  if (active.light || active.adapt?.bodyweight) return hurt
+  if (active.light || active.adapt?.bodyweight) return { lines: hurt, harder: false }
   const after = [...logs, toLog(active, session, { now: new Date().toISOString(), today })]
   const items = session.blocks.flatMap((b) => (b.type === 'strength' ? b.items : []))
   const next = active.entries.flatMap((e) => {
     const item = items.find((i) => (active.swaps[i.exerciseId] ?? i.exerciseId) === e.exerciseId)
     if (!item || !e.sets.length || (e.pain ?? 0) > PAIN_OK) return []
     const a = advise({ item: { ...item, exerciseId: e.exerciseId }, logs: after, fit, today, light: false })
-    return a.kind === 'up' || a.kind === 'down' ? [`${getExercise(e.exerciseId).name}: ${a.text}`] : []
+    return a.kind === 'up' || a.kind === 'down' ? [{ up: a.kind === 'up', text: `${getExercise(e.exerciseId).name}: ${a.text}` }] : []
   })
-  return [...next, ...hurt]
+  return { lines: [...next.map((n) => n.text), ...hurt], harder: next.some((n) => n.up) }
 }
 
 export function Finish({ skipped, onSave, ...x }: Props) {
@@ -58,6 +58,7 @@ export function Finish({ skipped, onSave, ...x }: Props) {
       <>
         <PageTitle focusKey="finish">ยังไม่ได้บันทึกอะไร</PageTitle>
         <p>ย้อนกลับไปบันทึกเซ็ตหรือเวลาได้ ถ้าจบตอนนี้การฝึกครั้งนี้จะไม่ถูกนับ</p>
+        {skipped}
         <Button className="wide" onClick={() => onSave()}>
           จบโดยไม่บันทึก
         </Button>
@@ -89,12 +90,16 @@ export function Finish({ skipped, onSave, ...x }: Props) {
       )}
       {skipped}
       <RadioGroup legend="โดยรวมวันนี้เหนื่อยแค่ไหน" options={EFFORT.map((e) => ({ value: e.value, label: e.label, hint: `${e.value} จาก 10` }))} value={effort} onChange={setEffort} />
-      {effort !== null && Number(effort) >= 8 && <p className="note">วันนี้ค่อนข้างหนัก ครั้งหน้าใช้น้ำหนักที่เบาลงหรือลดจำนวนเซ็ตได้ ถ้าเวียนหัวหรือใจสั่นหลังพักแล้วควรพบแพทย์</p>}
-      {sum.next.length > 0 && (
+      {effort !== null && Number(effort) >= 8 && (
+        <p className="note">
+          วันนี้ค่อนข้างหนัก {sum.next.harder ? 'ถ้าครั้งหน้ายังรู้สึกเพลีย ให้ใช้ความหนักเท่าเดิมไปก่อน ยังไม่ต้องเพิ่มตามรายการข้างล่าง' : 'ครั้งหน้าใช้น้ำหนักที่เบาลงหรือลดจำนวนเซ็ตได้'} ถ้าเวียนหัวหรือใจสั่นหลังพักแล้วควรพบแพทย์
+        </p>
+      )}
+      {sum.next.lines.length > 0 && (
         <section>
           <h2>ครั้งหน้า</h2>
           <ul>
-            {sum.next.map((t) => (
+            {sum.next.lines.map((t) => (
               <li key={t}>{t}</li>
             ))}
           </ul>

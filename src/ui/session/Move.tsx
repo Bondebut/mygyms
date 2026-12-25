@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { thaiDate } from '../../domain/dates'
 import { getExercise } from '../../domain/exercises'
-import type { Item } from '../../domain/plan'
+import type { Focus, Item } from '../../domain/plan'
 import { advise, historyOf, PAIN_OK, PAIN_STOP } from '../../domain/progression'
 import { BAR_CHOICES, isBarbell, platesFor, rampSets } from '../../domain/ramp'
 import type { Entry, SessionLog } from '../../domain/schema'
@@ -25,6 +25,7 @@ interface Props {
   logs: readonly SessionLog[]
   fit: Fit
   level: Level
+  focus: Focus
   taken: readonly string[]
   today: string
   light: boolean
@@ -33,7 +34,8 @@ interface Props {
   barKg: number
   /** ปรับการฝึกเฉพาะวันไว้ การเปลี่ยนท่าจึงไม่มีผลกับแผน */
   todayOnly: boolean
-  onDone: () => void
+  /** true คือตั้งใจจบท่านี้ทั้งที่ยังไม่ครบเซ็ต */
+  onDone: (close?: boolean) => void
   onStopPain: () => void
 }
 
@@ -47,7 +49,7 @@ function weightHint(e: Exercise, fit: Fit): string | undefined {
   return gear.has('machine') ? 'ตามตัวเลขบนเครื่อง' : undefined
 }
 
-export function Move({ item, plannedId, entry, logs, fit, level, taken, today, light, fresh, barKg, todayOnly, onDone, onStopPain }: Props) {
+export function Move({ item, plannedId, entry, logs, fit, level, focus, taken, today, light, fresh, barKg, todayOnly, onDone, onStopPain }: Props) {
   const e = getExercise(item.exerciseId)
   const [past] = historyOf(e.id, logs)
   const barbell = isBarbell(e)
@@ -59,8 +61,8 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
   const [reps, setReps] = useState(() => {
     if (lastSet?.reps !== undefined || !item.reps) return lastSet?.reps ?? 0
     const [lo, hi] = item.reps
-    // น้ำหนักเท่าเดิมให้เริ่มจากจำนวนที่เคยทำได้ น้ำหนักใหม่เริ่มจากจำนวนต่ำสุดของช่วง
-    return advice.kind === 'keep' ? Math.min(hi, Math.max(lo, past?.e.sets[0]?.reps ?? lo)) : lo
+    // ทำต่อเหมือนครั้งก่อนให้เริ่มจากจำนวนที่เคยทำได้ น้ำหนักใหม่หรือวันที่ต้องเบาลงเริ่มจากจำนวนต่ำสุดของช่วง
+    return advice.kind === 'keep' && advice.again ? Math.min(hi, Math.max(lo, past?.e.sets[0]?.reps ?? lo)) : lo
   })
   const [counted, setCounted] = useState<number | null>(null)
   const [resting, setResting] = useState(false)
@@ -100,7 +102,13 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
   }
   const change = (set: Entry['sets'][number] | null) => {
     if (editing === null) return
+    const old = sets[editing]
     update((s) => patchEntry(s, item.exerciseId, (x) => changeSet(x, editing, set)))
+    // ช่องของเซ็ตต่อไปยังเป็นตัวเลขที่ใส่ผิดอยู่ ต้องแก้ตามด้วย
+    const last = editing === sets.length - 1
+    if (set?.kg !== undefined && (last || old?.kg === kg)) setKg(set.kg)
+    if (set?.reps !== undefined && (last || old?.reps === reps)) setReps(set.reps)
+    if (!set) setResting(false)
     setEditing(null)
   }
   const to = 'to' in advice ? advice.to : undefined
@@ -145,7 +153,7 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
           <p>{advice.text}</p>
           {to && !taken.includes(to) && (
             <Button tone="plain" onClick={() => swapTo(to)}>
-              เปลี่ยนเป็น{getExercise(to).name}
+              เปลี่ยนเป็นท่า {getExercise(to).name}
             </Button>
           )}
           {advice.kind === 'swap' && (
@@ -230,7 +238,7 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
             </Alert>
           )}
           {pain > PAIN_OK && pain <= PAIN_STOP && <p className="note">ครั้งหน้าแผนจะเปลี่ยนท่านี้ให้ ถ้ายังเจ็บเกิน 24 ชั่วโมงควรพบแพทย์หรือนักกายภาพ</p>}
-          <Button className="wide" tone={pain > PAIN_STOP ? 'plain' : 'main'} onClick={onDone}>
+          <Button className="wide" tone={pain > PAIN_STOP ? 'plain' : 'main'} onClick={() => onDone()}>
             {pain > PAIN_STOP ? 'ข้ามไปท่าที่ไม่เจ็บ' : 'ท่าถัดไป'}
           </Button>
         </section>
@@ -253,16 +261,16 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
           </Button>
         )}
         {!full && (
-          <Button tone="quiet" onClick={onDone}>
+          <Button tone="quiet" onClick={() => onDone(sets.length > 0)}>
             {sets.length ? 'พอแค่นี้ ไปท่าถัดไป' : 'ข้ามท่านี้'}
           </Button>
         )}
       </div>
 
-      <Dialog open={swapping} onClose={() => setSwapping(false)} title={`ใช้ท่าไหนแทน${e.name}`}>
+      <Dialog open={swapping} onClose={() => setSwapping(false)} title={`ใช้ท่าไหนแทนท่า ${e.name}`}>
         {plannedId !== item.exerciseId && (
           <Button tone="plain" onClick={() => swapTo(plannedId)}>
-            กลับไปใช้{getExercise(plannedId).name}
+            กลับไปใช้ท่า {getExercise(plannedId).name}
           </Button>
         )}
         {todayOnly ? (
@@ -279,7 +287,7 @@ export function Move({ item, plannedId, entry, logs, fit, level, taken, today, l
             onChange={setScope}
           />
         )}
-        <Swap id={item.exerciseId} fit={fit} level={level} taken={taken} onPick={(id) => swapTo(id, todayOnly || scope === 'today')} />
+        <Swap id={item.exerciseId} fit={fit} level={level} taken={taken} focus={focus} onPick={(id) => swapTo(id, todayOnly || scope === 'today')} />
         <Button
           tone="plain"
           onClick={() => {

@@ -3,8 +3,9 @@ import { TODAY, cleared, goalOf, person } from '../testing/profiles'
 import { addDays } from '../domain/dates'
 import type { Session } from '../domain/plan'
 import { stateSchema, type AppState } from '../domain/schema'
-import { addMeasure, begin, editLogSet, lastSetOf, finish, goStep, hasWork, hold, markPain, patchEntry, removeLog, removeMeasure, setCardio, setTimer, setTweak, swapInPlan, swapInSession, tweakFor, syncMeasures, withSwap } from './actions'
+import { addMeasure, begin, closeStep, editLogSet, lastSetOf, finish, goStep, hasWork, hold, markPain, patchEntry, putLog, removeLog, removeMeasure, setCardio, setTimer, setTweak, swapInPlan, swapInSession, tweakFor, syncMeasures, withSwap } from './actions'
 import { activeSession, agenda, derive, inPlay, settle, startPlan, tally } from './derive'
+import { isLeft, nextOpen, toSteps, type Step } from '../ui/session/Steps'
 import { BROKEN_KEY, EMPTY, KEY, backupText, canWrite, load, mergeBackup, readBackup, save, wipe } from './storage'
 
 const NOW = `${TODAY}T03:00:00.000Z`
@@ -328,6 +329,17 @@ describe('เปลี่ยนท่า', () => {
     s = swapInSession(s, a ?? '', 'bird-dog')
     expect(finish(s, session, { now: LATER, today: TODAY }).swaps).toEqual({ [a ?? '']: 'bird-dog', [b ?? '']: 'dead-bug' })
   })
+  it('เลือกให้ทั้งแผนไว้แล้วมาเปลี่ยนเฉพาะครั้งนี้ แผนยังใช้ท่าที่เลือกไว้', () => {
+    let s = begin(ready, session.id, false, NOW)
+    s = swapInSession(s, a ?? '', 'bird-dog')
+    s = swapInSession(s, a ?? '', 'dead-bug', true)
+    s = swapInSession(s, a ?? '', 'plank', true)
+    s = patchEntry(s, 'plank', (e) => ({ ...e, sets: [{ sec: 20 }] }))
+    expect(stateSchema.safeParse(s).success).toBe(true)
+    expect(finish(s, session, { now: LATER, today: TODAY }).swaps).toEqual({ [a ?? '']: 'bird-dog' })
+    // เลือกให้ทั้งแผนอีกครั้ง ท่าล่าสุดชนะ
+    expect(finish(swapInSession(s, a ?? '', 'dead-bug'), session, { now: LATER, today: TODAY }).swaps).toEqual({ [a ?? '']: 'dead-bug' })
+  })
   it('เปลี่ยนท่าในแผนล่วงหน้ามีผลทุกสัปดาห์ และเปลี่ยนกลับได้', () => {
     const ids = (s: AppState) => derive(s, TODAY).program?.weeks.flatMap((w) => w.sessions.flatMap((x) => x.blocks.flatMap((k) => (k.type === 'strength' ? k.items.map((i) => i.exerciseId) : [])))) ?? []
     const from = 'bodyweight-squat'
@@ -354,5 +366,46 @@ describe('แก้เซ็ตในบันทึกเก่า', () => {
     expect(sets(one, 'a')).toEqual([[{ reps: 9, kg: 8 }]])
     expect(lastSetOf(one.logs[0] as AppState['logs'][number])).toBe(true)
     expect(editLogSet(one, 'a', 'goblet-squat', 0, null)).toEqual(one)
+  })
+  it('ลบผิดเซ็ตแล้วเลิกทำได้ บันทึกกลับมาเหมือนเดิม', () => {
+    expect(putLog(editLogSet(s, 'a', 'goblet-squat', 0, null), log)).toEqual(s)
+    expect(putLog(s, { ...log, id: 'ไม่มี' })).toEqual(s)
+  })
+})
+
+describe('สลับลำดับระหว่างฝึก', () => {
+  const session = firstSession(ready)
+  const steps = toSteps(session.blocks)
+  const open = begin(ready, session.id, false, NOW)
+  const going = (s: AppState) => s.active as NonNullable<AppState['active']>
+  const idAt = (i: number) => {
+    const x = steps[i]
+    return x?.kind === 'move' ? x.item.exerciseId : ''
+  }
+  const do1 = (s: AppState, i: number, sets: number) => patchEntry(s, idAt(i), (e) => ({ ...e, sets: Array.from({ length: sets }, () => ({ reps: 8 })) }))
+  const planned = (i: number) => {
+    const x = steps[i]
+    return x?.kind === 'move' ? x.item.sets : 0
+  }
+
+  it('ข้ามท่าที่ทำครบแล้วให้ และท่าที่ทำค้างไว้ยังนับว่าเหลือ', () => {
+    const s = goStep(do1(do1(open, 2, planned(2)), 1, 1), 1)
+    expect(planned(1)).toBeGreaterThan(1)
+    expect(nextOpen(steps, going(s))).toBe(3)
+    expect(steps.flatMap((x, i) => (isLeft(x, i, going(s)) ? [i] : []))).toContain(1)
+    expect(isLeft(steps[2] as Step, 2, going(s))).toBe(false)
+  })
+  it('ท่าที่ตั้งใจจบแล้วไม่ถูกทวง แม้ทำไม่ครบ', () => {
+    const s = closeStep(goStep(do1(open, 1, 1), 1))
+    expect(isLeft(steps[1] as Step, 1, going(s))).toBe(false)
+    expect(closeStep(s)).toEqual(s)
+    expect(stateSchema.safeParse(s).success).toBe(true)
+  })
+  it('ออกจากคาร์ดิโอไปทำท่าอื่นแล้วเวลาที่จับไว้ไม่หายและไม่เดินต่อ', () => {
+    const s = goStep(setTimer(goStep(open, 5), { step: 5, done: 60, since: NOW }), 1, `${TODAY}T03:04:00.000Z`)
+    expect(s.active?.timer).toEqual({ step: 5, done: 300, since: null })
+    // อยู่ที่เดิมก็เดินต่อ
+    const stay = setTimer(goStep(open, 5), { step: 5, done: 60, since: NOW })
+    expect(goStep(stay, 5, LATER).active?.timer).toEqual({ step: 5, done: 60, since: NOW })
   })
 })

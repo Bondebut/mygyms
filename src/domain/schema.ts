@@ -170,6 +170,10 @@ export const activeSchema = z.object({
   swaps: z.record(id, id),
   /** ท่าใน swaps ที่เปลี่ยนเฉพาะครั้งนี้ แผนยังใช้ท่าเดิม */
   once: z.array(id).max(60).optional(),
+  /** ท่าที่เลือกไว้ให้ทั้งแผน แล้วเปลี่ยนอีกทีเฉพาะครั้งนี้ */
+  kept: z.record(id, id).optional(),
+  /** ขั้นที่ผู้ใช้ตั้งใจจบหรือข้าม แอปจะไม่พากลับไปและไม่เตือน */
+  closed: z.array(z.number().int().min(0).max(100)).max(100).optional(),
   adapt: adaptSchema.optional(),
   cardioDone: z.number().min(0).max(600).optional(),
   /** เวลาที่บันทึกผลล่าสุด ใช้เป็นเวลาจบเมื่อกลับมาปิดการฝึกทีหลัง */

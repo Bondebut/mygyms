@@ -28,7 +28,15 @@ export function tweakFor(s: Pick<AppState, 'tweak'>, sessionId: string, today: s
 
 const withActive = (s: AppState, fn: (a: ActiveSession) => ActiveSession): AppState => (s.active ? { ...s, active: fn(s.active) } : s)
 
-export const goStep = (s: AppState, step: number) => withActive(s, (a) => ({ ...a, step }))
+/** ออกจากหน้าคาร์ดิโอแล้วนาฬิกาต้องหยุด ไม่อย่างนั้นเวลาที่ไปทำท่าอื่นจะถูกนับด้วย */
+const pauseTimer = (t: NonNullable<ActiveSession['timer']>, now: string) =>
+  t.since === null ? t : { ...t, done: Math.min(86_400, t.done + Math.max(0, (Date.parse(now) - Date.parse(t.since)) / 1000)), since: null }
+
+export const goStep = (s: AppState, step: number, now = new Date().toISOString()) =>
+  withActive(s, (a) => ({ ...a, step, ...(a.timer && a.step !== step ? { timer: pauseTimer(a.timer, now) } : {}) }))
+
+/** ผู้ใช้ตั้งใจจบหรือข้ามขั้นที่กำลังทำอยู่ */
+export const closeStep = (s: AppState) => withActive(s, (a) => ({ ...a, closed: [...new Set([...(a.closed ?? []), a.step])] }))
 
 /** ล็อกแผนเพราะมีอาการเตือน คำอนุญาตที่ลงวันที่วันนี้มาก่อนอาการ จึงใช้ต่อไม่ได้ */
 export const hold = (s: AppState, today: string): AppState => ({
@@ -55,7 +63,10 @@ export function withSwap(swaps: Record<string, string>, from: string, to: string
 export const swapInSession = (s: AppState, from: string, to: string, once = false) =>
   withActive(s, (a) => {
     const others = (a.once ?? []).filter((x) => x !== from)
-    return { ...a, swaps: { ...a.swaps, [from]: to }, once: once ? [...others, from] : others }
+    const { [from]: before, ...kept } = a.kept ?? {}
+    // เลือกให้ทั้งแผนไว้แล้วมาเปลี่ยนเฉพาะวันนี้ แผนต้องยังใช้ท่าที่เลือกไว้
+    const planned = a.once?.includes(from) ? before : a.swaps[from]
+    return { ...a, swaps: { ...a.swaps, [from]: to }, once: once ? [...others, from] : others, kept: once && planned ? { ...kept, [from]: planned } : kept }
   })
 
 /** เปลี่ยนท่าในแผนล่วงหน้า ท่าใหม่ยังต้องผ่านกฎความปลอดภัยตอนจัดแผน */
@@ -89,7 +100,8 @@ export function finish(s: AppState, session: Session, end: Ending): AppState {
   if (!a) return s
   const log = toLog(a, session, end)
   const hurt = a.entries.filter((e) => (e.pain ?? 0) > PAIN_OK).map((e) => e.exerciseId)
-  const swaps = Object.entries(a.swaps).filter(([from]) => !a.once?.includes(from)).reduce((acc, [from, to]) => withSwap(acc, from, to), s.swaps)
+  const forPlan = { ...Object.fromEntries(Object.entries(a.swaps).filter(([from]) => !a.once?.includes(from))), ...a.kept }
+  const swaps = Object.entries(forPlan).reduce((acc, [from, to]) => withSwap(acc, from, to), s.swaps)
   const { tweak: _drop, ...rest } = s
   const next: AppState = {
     ...rest,
@@ -156,6 +168,9 @@ export const changeSet = (e: Entry, index: number, set: SetLog | null): Entry =>
   ...e,
   sets: set ? e.sets.map((x, i) => (i === index ? set : x)) : e.sets.filter((_, i) => i !== index),
 })
+
+/** คืนบันทึกให้เหมือนก่อนแก้ */
+export const putLog = (s: AppState, log: SessionLog): AppState => ({ ...s, logs: s.logs.map((l) => (l.id === log.id ? log : l)) })
 
 /** บันทึกที่ไม่มีเซ็ตและไม่มีคาร์ดิโอเหลืออยู่ไม่นับเป็นการฝึก */
 export const lastSetOf = (l: SessionLog) => !l.cardio && l.entries.reduce((n, e) => n + e.sets.length, 0) <= 1

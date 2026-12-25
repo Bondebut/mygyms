@@ -26,7 +26,8 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
   const shown = (m: Metric) => !(noWeight && (m === 'weight' || m === 'waist'))
   const withData = METRICS.filter((m) => shown(m) && measures.some((x) => x.metric === m))
   const [looking, setLooking] = useState<string | null>(null)
-  const steady = steadyWeeks(weeks)
+  // กราฟแสดงแค่ 12 สัปดาห์ แต่ความต่อเนื่องนับทั้งหมด
+  const steady = steadyWeeks(weeklyStats(logs, logDay, today, Infinity))
   const days = state.profile?.setup.days.length ?? STEADY
   const [gone, setGone] = useState<{ measure: Measure } | { log: SessionLog } | null>(null)
   const trained = [...new Set(logs.flatMap((l) => l.entries.filter((e) => e.sets.length).map((e) => e.exerciseId)))].filter((id) => EXERCISE_BY_ID.has(id))
@@ -78,8 +79,12 @@ export function Progress({ state, view, today }: { state: AppState; view: View; 
         <section>
           <BarChart title="จำนวนครั้งที่ฝึกต่อสัปดาห์" unit="ครั้ง" target={days} bars={weeks.map((w) => ({ label: thaiDate(w.start), value: w.sessions }))} />
           <p>
-            {steady >= 2 ? `ฝึกอย่างน้อยสัปดาห์ละ ${STEADY} ครั้งต่อเนื่องมา ${steady} สัปดาห์แล้ว` : `ฝึกให้ได้อย่างน้อยสัปดาห์ละ ${STEADY} ครั้งก่อน แล้วค่อยเพิ่มจนครบตามแผน`}{' '}
-            นับเป็นสัปดาห์ พลาดไปวันสองวันไม่เป็นไร
+            {steady >= 2
+              ? `ฝึกอย่างน้อยสัปดาห์ละ ${STEADY} ครั้งต่อเนื่องมา ${steady} สัปดาห์แล้ว`
+              : steady === 1
+                ? `ฝึกครบ ${STEADY} ครั้งในหนึ่งสัปดาห์แล้ว ทำได้อีกสัปดาห์จะเริ่มนับความต่อเนื่อง`
+                : `ฝึกให้ได้สัปดาห์ละ ${STEADY} ครั้งเพื่อเริ่มนับความต่อเนื่อง`}
+            {days > STEADY && ` สัปดาห์ที่ได้ ${STEADY} ครั้งก็นับ ไม่ต้องครบทุกวันตามแผน`}
           </p>
         </section>
       )}

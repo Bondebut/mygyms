@@ -30,7 +30,7 @@ export function CalendarButton({ view }: { view: View & { program: NonNullable<V
         ใส่วันฝึกลงปฏิทิน
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} title="ใส่วันฝึกลงปฏิทิน">
-        <p>ได้ไฟล์ปฏิทินของวันฝึกที่เหลือ {count} ครั้ง เปิดไฟล์แล้วแอปปฏิทินในมือถือจะเตือนให้</p>
+        <p>ได้ไฟล์ปฏิทินของวันฝึกที่เหลือ {count} ครั้ง เปิดไฟล์แล้วกดเพิ่มลงแอปปฏิทินของคุณ ถ้าใช้ Google ปฏิทิน ต้องนำเข้าไฟล์จากคอมพิวเตอร์</p>
         <div className="field">
           <label htmlFor="cal-time">เวลาที่จะฝึก</label>
           <input id="cal-time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />

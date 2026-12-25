@@ -23,16 +23,14 @@ export function SetEditor({ set, weighted, perSide, onSave, onDelete, onClose }:
       <Button className="wide" onClick={() => onSave({ ...(timed ? { sec: amount } : { reps: amount }), ...(kg > 0 ? { kg } : {}) })}>
         บันทึกที่แก้
       </Button>
-      <div className="actions">
-        <Button tone="plain" onClick={onClose}>
-          ไม่แก้
+      <Button tone="plain" className="wide" onClick={onClose}>
+        ไม่แก้
+      </Button>
+      {onDelete && (
+        <Button tone="quiet" onClick={onDelete}>
+          ลบเซ็ตนี้
         </Button>
-        {onDelete && (
-          <Button tone="plain" onClick={onDelete}>
-            ลบเซ็ตนี้
-          </Button>
-        )}
-      </div>
+      )}
     </>
   )
 }

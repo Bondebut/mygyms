@@ -1269,6 +1269,7 @@ legend {
 }
 .stepper-row input {
   height: 60px;
+  padding-inline: 0.2rem;
   font-family: var(--head);
   font-size: 1.7rem;
   text-align: center;
@@ -1285,6 +1286,23 @@ legend {
 }
 .stepper-row button:disabled {
   opacity: 0.4;
+}
+@media (max-width: 22.5rem) {
+  .stepper-row {
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+  }
+}
+
+/* บรรทัดบอกผลของสิ่งที่เพิ่งทำ ตอนยังว่างไม่กินที่ แต่โปรแกรมอ่านหน้าจอยังรออ่านอยู่ */
+.said {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+}
+.said:has(p:empty),
+p.said:empty {
+  position: absolute;
 }
 
 /* ───────── กล่องข้อความ ───────── */
@@ -1983,7 +2001,8 @@ dialog {
   width: min(36rem, calc(100vw - 1.5rem));
   max-height: calc(100dvh - 2rem);
   padding: 0;
-  border: 0;
+  /* โหมดมืดพื้นกล่องกับพื้นหน้าใกล้กัน เส้นนี้บอกว่ากล่องจบตรงไหน */
+  border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--ground);
   color: var(--ink);

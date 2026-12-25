@@ -78,6 +78,8 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
   const ready = session !== null && !doneToday && !trainedToday
   const lately = recent.flatMap((l) => l.entries.map((e) => e.exerciseId))
   const clash = session && !doneToday ? tooSoon(session, lately) : []
+  // ครั้งที่แผนวางไว้พรุ่งนี้ ถ้าฝึกมัดเดียวกันวันนี้ พรุ่งนี้ต้องพัก
+  const tomorrow = plan.next && daysBetween(today, plan.next.on) === 1 ? plan.next.session : null
   const others = current.sessions.filter((s) => !view.done.has(s.id) && s.id !== planned?.id).toSorted((a, b) => sessionDate(a, start).localeCompare(sessionDate(b, start)))
 
   const title = trainedToday ? 'วันนี้ฝึกแล้ว พักให้เต็มที่' : doneToday ? 'ฝึกของวันนี้ไปก่อนแล้ว วันนี้พักได้' : session ? `วันนี้ฝึก${session.title}` : 'วันนี้เป็นวันพัก'
@@ -180,12 +182,12 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
             {ready ? (
               <details>
                 <summary>ฝึกครั้งอื่นของสัปดาห์นี้แทน</summary>
-                <Others list={others} lately={lately} view={view} />
+                <Others list={others} lately={lately} tomorrow={tomorrow} view={view} />
               </details>
             ) : (
               <>
                 <h2>ถ้าอยากฝึกวันนี้</h2>
-                <Others list={others} lately={lately} view={view} />
+                <Others list={others} lately={lately} tomorrow={tomorrow} view={view} />
               </>
             )}
           </section>
@@ -196,8 +198,9 @@ export function Today({ view, state }: { view: Ready; state: AppState }) {
 }
 
 /** ครั้งที่ยังไม่ได้ทำของสัปดาห์นี้ ทำก่อนหรือทำทีหลังวันในแผนก็ได้ ถ้ากล้ามเนื้อพักพอแล้ว */
-function Others({ list, lately, view }: { list: Session[]; lately: string[]; view: Ready }) {
+function Others({ list, lately, tomorrow, view }: { list: Session[]; lately: string[]; tomorrow: Session | null; view: Ready }) {
   const { start, today } = view
+  const movesOf = (s: Session) => s.blocks.flatMap((b) => (b.type === 'strength' ? b.items.map((i) => i.exerciseId) : []))
   return (
     <>
       <p className="soft">เลือกครั้งที่ยังไม่ได้ทำมาฝึกวันนี้ได้ ครั้งที่พลาดไปไม่จำเป็นต้องทำให้ครบ</p>
@@ -205,6 +208,7 @@ function Others({ list, lately, view }: { list: Session[]; lately: string[]; vie
         {list.map((s) => {
           const soon = tooSoon(s, lately)
           const on = sessionDate(s, start)
+          const next = tomorrow && tomorrow.id !== s.id && !soon.length ? tooSoon(tomorrow, movesOf(s)) : []
           return (
             <li key={s.id}>
               <span>
@@ -213,6 +217,7 @@ function Others({ list, lately, view }: { list: Session[]; lately: string[]; vie
                   {on < today ? 'พลาดเมื่อ' : 'ในแผนคือ'}วัน{DAY_NAMES[s.weekday]} ราว {s.minutes} นาที
                 </span>
                 {soon.length > 0 && <span className="soft">เพิ่งฝึก{soon.map((m) => MUSCLE_TEXT[m]).join(' ')}ไป รอพรุ่งนี้ดีกว่า</span>}
+                {next.length > 0 && <span className="soft">ใช้{next.map((m) => MUSCLE_TEXT[m]).join(' ')}เหมือนครั้งของพรุ่งนี้ ถ้าทำวันนี้ พรุ่งนี้ควรพัก</span>}
               </span>
               <Button tone="plain" onClick={() => go('session', s.id)} disabled={soon.length > 0} aria-label={`ฝึก ${s.title} ของวัน${DAY_NAMES[s.weekday]}`}>
                 ฝึก

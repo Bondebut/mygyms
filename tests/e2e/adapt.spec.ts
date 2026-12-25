@@ -73,6 +73,8 @@ test('วันพักเลือกครั้งอื่นของส�
   await expect(title(page)).toHaveText('วันนี้เป็นวันพัก')
   await expect(page.getByRole('heading', { name: 'ถ้าอยากฝึกวันนี้' })).toBeVisible()
   await axe(page, 'วันพัก')
+  // ครั้งของพรุ่งนี้ใช้กล้ามเนื้อเดียวกัน จึงบอกก่อนเลือก
+  await expect(page.getByText(/ถ้าทำวันนี้ พรุ่งนี้ควรพัก/).first()).toBeVisible()
   await button(page, /^ฝึก ทั้งตัว/).first().click()
   await expect(title(page)).toContainText('พร้อมฝึกทั้งตัว')
   // เพิ่งฝึกหลังเมื่อวาน ครั้งที่ใช้หลังจึงยังกดไม่ได้
@@ -98,12 +100,36 @@ test('กระโดดไปทำท่าอื่นก่อน แล้�
   expect(names[1]).toBe(first)
   await dialog(page).getByRole('button', { name: names[3] ?? '' }).click()
   await expect(title(page)).toHaveText(names[3] ?? '')
+  await expect(title(page)).toBeFocused()
   while (await button(page, 'ข้ามท่านี้').isVisible()) await button(page, 'ข้ามท่านี้').click()
   await button(page, 'ข้ามคาร์ดิโอ').click()
-  await expect(page.getByText(/ยังไม่ได้ทำ \d ท่า/)).toContainText(first)
+  await expect(page.getByText(/ยังเหลือ \d รายการ/)).toContainText(first)
   await axe(page, 'เตือนท่าที่ข้าม')
-  await button(page, `กลับไปทำ${first}`).click()
+  await button(page, `กลับไปทำท่า ${first}`).click()
   await expect(title(page)).toHaveText(first)
+})
+
+test('ออกจากคาร์ดิโอไปทำท่าอื่น เวลาที่จับไว้หยุดรอ และแอปเตือนก่อนจบ', async ({ page }) => {
+  await page.clock.install()
+  await open(page, seed(), '#today')
+  await toFirstMove(page)
+  const jump = async (name: string) => {
+    await button(page, 'ดูทุกท่า').click()
+    await dialog(page).getByRole('button', { name }).click()
+  }
+  const first = (await title(page).textContent()) ?? ''
+  await jump('เดินเร็ว')
+  await button(page, 'เริ่มจับเวลา').click()
+  await page.clock.fastForward('03:05')
+  await jump(first)
+  await page.clock.fastForward('05:00')
+  while (await button(page, 'ข้ามท่านี้').isVisible()) await button(page, 'ข้ามท่านี้').click()
+  await expect(page.getByRole('img', { name: /ผ่านไป 3 จาก/ })).toBeVisible()
+  await jump('ผ่อนแรงและยืดเหยียด')
+  await button(page, /สรุปผล/).click()
+  await expect(page.getByText(/จับเวลาไว้ 3 นาที ยังไม่ได้บันทึก/)).toBeVisible()
+  await button(page, /^กลับไปทำคาร์ดิโอ/).click()
+  await expect(page.getByRole('img', { name: /ผ่านไป 3 จาก/ })).toBeVisible()
 })
 
 test('แก้เซ็ตที่ใส่ผิดระหว่างฝึก เห็นผลครั้งก่อน และสรุปบอกสิ่งที่ทำได้ดีขึ้น', async ({ page }) => {
@@ -130,6 +156,8 @@ test('แก้เซ็ตที่ใส่ผิดระหว่างฝ�
   await dialog(page).getByRole('textbox', { name: /น้ำหนัก/ }).fill('10')
   await button(page, 'บันทึกที่แก้').click()
   await expect(button(page, /แก้เซ็ต 1: 12 ครั้ง ที่ 10 กก./)).toBeVisible()
+  // เซ็ตต่อไปต้องไม่เริ่มจากตัวเลขที่ใส่ผิด
+  await expect(page.getByRole('textbox', { name: /น้ำหนัก/ })).toHaveValue('10')
   await button(page, 'พอแค่นี้ ไปท่าถัดไป').click()
   while (await button(page, 'ข้ามท่านี้').isVisible()) await button(page, 'ข้ามท่านี้').click()
   await button(page, 'ข้ามคาร์ดิโอ').click()
@@ -168,7 +196,7 @@ test('เปลี่ยนท่าในแผนล่วงหน้า แ�
   await axe(page, 'เปลี่ยนท่าในแผน')
   const to = (await dialog(page).locator('.moves .move-name').first().textContent()) ?? ''
   await dialog(page).locator('.moves .move').first().click()
-  await expect(page.getByText(`ใช้${to}แทน${from}ในแผนแล้ว`)).toBeVisible()
+  await expect(page.getByText(`เปลี่ยนท่า ${from} เป็น ${to} ในแผนแล้ว`)).toBeVisible()
   await expect(row.locator('.move-name')).toHaveText(to)
 
   await button(page, 'ใส่วันฝึกลงปฏิทิน').click()
@@ -183,6 +211,19 @@ test('เปลี่ยนท่าในแผนล่วงหน้า แ�
   expect(text).toContain(to.replaceAll('\u2060', ''))
 })
 
+test('ฝึกค้างอยู่แล้วเปิดดูแผน การฝึกไม่ถูกปิด และบอกว่าต้องจบก่อนจึงเปลี่ยนท่าได้', async ({ page }) => {
+  await open(page, seed(), '#today')
+  await toFirstMove(page)
+  await button(page, 'บันทึกเซ็ตที่ 1').click()
+  await page.goto('/#plan')
+  await page.locator('.sessions summary').first().click()
+  await page.locator('.blocks section', { has: page.getByRole('heading', { name: 'ฝึกกล้ามเนื้อ' }) }).first().locator('.move').first().click()
+  await page.getByText('เปลี่ยนท่านี้ในแผน').click()
+  await expect(dialog(page).getByText(/มีการฝึกที่ยังไม่จบ/)).toBeVisible()
+  await expect(dialog(page).locator('.moves')).toHaveCount(0)
+  expect((await stored(page))?.active).not.toBeNull()
+})
+
 test('แก้เซ็ตในบันทึกเก่า แล้วสถิติเปลี่ยนตาม', async ({ page }) => {
   await open(page, seed(), '#progress')
   await expect(page.locator('.records').getByText('12 ครั้ง ที่ 9 กก.')).toBeVisible()
@@ -191,8 +232,18 @@ test('แก้เซ็ตในบันทึกเก่า แล้วส�
   await button(page, /แก้เซ็ต 1/).click()
   await dialog(page).getByRole('textbox', { name: /น้ำหนัก/ }).fill('11')
   await button(page, 'บันทึกที่แก้').click()
-  await button(page, /แก้เซ็ต 2/).click()
-  await button(page, 'ลบเซ็ตนี้').click()
+  await expect(button(page, /แก้เซ็ต 1/)).toBeFocused()
+  const drop = async () => {
+    await button(page, /แก้เซ็ต 2/).click()
+    await button(page, 'ลบเซ็ตนี้').click()
+  }
+  await drop()
+  await expect(dialog(page).getByRole('status')).toContainText('ลบท่า')
+  await expect(button(page, 'เลิกทำ')).toBeFocused()
+  await axe(page, 'ลบเซ็ตแล้ว')
+  await button(page, 'เลิกทำ').click()
+  await expect(button(page, /แก้เซ็ต 2/)).toBeVisible()
+  await drop()
   await dialog(page).getByRole('button', { name: 'ปิด' }).click()
   await expect(page.locator('.records').getByText('12 ครั้ง ที่ 11 กก.')).toBeVisible()
   expect((await stored(page))?.logs[2]?.entries[0]?.sets).toEqual([{ reps: 12, kg: 11 }])
@@ -236,7 +287,9 @@ test('กล่องใหม่ไม่ล้นจอที่ 320 พิก
   await button(page, 'เริ่มเซ็ตต่อไป').click()
   await check('ท่าฝึก')
   await button(page, /แก้เซ็ต 1/).click()
+  await dialog(page).getByRole('textbox').first().fill('112.5')
   await check('แก้เซ็ต')
+  expect(await dialog(page).getByRole('textbox').first().evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
   await button(page, 'ไม่แก้').click()
   await button(page, 'ดูทุกท่า').click()
   await check('ทุกท่า')

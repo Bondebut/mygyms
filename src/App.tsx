@@ -123,7 +123,7 @@ export function App() {
     if (name === 'templates' || !program || !fit || !start) return <Templates profile={profile} permit={permit} />
     const ready = { ...view, permit, program, fit, start }
     if (name === 'session') return <SessionPage view={ready} state={state} profile={profile} id={arg} />
-    if (name === 'plan') return <Plan view={ready} />
+    if (name === 'plan') return <Plan view={ready} busy={state.active !== null} />
     return <Today view={ready} state={state} />
   }
 

@@ -5,7 +5,7 @@ import { fitToday } from '../../domain/adapt'
 import { retarget, type Session as Plan } from '../../domain/plan'
 import type { ActiveSession, AppState, Health, Profile, SessionLog } from '../../domain/schema'
 import { MATERNITY_FLAG_TEXT, RED_FLAGS, RED_FLAG_TEXT, maternityFlags } from '../../domain/readiness'
-import { finish, goStep, markPain } from '../../state/actions'
+import { closeStep, finish, goStep, markPain } from '../../state/actions'
 import { inPlay, type View } from '../../state/derive'
 import { update } from '../../state/store'
 import { Alert, Button, Call1669, Dialog, PageTitle } from '../kit'
@@ -15,7 +15,7 @@ import { Finish } from '../session/Finish'
 import { Flow } from '../session/Flow'
 import { Move } from '../session/Move'
 import { ReadinessCheck } from '../session/Readiness'
-import { Skipped, StepList, isSkipped, nextOpen, toSteps } from '../session/Steps'
+import { Skipped, StepList, isLeft, nextOpen, toSteps } from '../session/Steps'
 import { useAwake } from '../useClock'
 
 type Ready = View & { program: NonNullable<View['program']>; permit: NonNullable<View['permit']>; fit: NonNullable<View['fit']> }
@@ -53,14 +53,25 @@ function Player({ planned: whole, active, state, profile, view }: { planned: Pla
   useAwake(true)
   const step = steps[active.step]
   const jump = (to: number) => update((s) => goStep(s, to))
-  const next = () => jump(nextOpen(steps, active))
+  /** @param close ผู้ใช้ตั้งใจจบขั้นนี้ทั้งที่ยังไม่ครบ */
+  const next = (close = false) =>
+    update((s) => {
+      const now = close ? closeStep(s) : s
+      return now.active ? goStep(now, nextOpen(steps, now.active)) : now
+    })
   const resolve = (exerciseId: string) => active.swaps[exerciseId] ?? exerciseId
   const planned = steps.flatMap((s) => (s.kind === 'move' ? [s.item.exerciseId] : []))
   const taken = [...new Set([...planned, ...planned.map(resolve)])]
   const doing = step?.kind === 'move' ? resolve(step.item.exerciseId) : null
   // กล้ามเนื้อที่ฝึกไปแล้วในครั้งนี้ไม่ต้องอุ่นเครื่องซ้ำ
-  const warm = new Set(active.entries.filter((e) => e.sets.length > 0 && e.exerciseId !== doing).flatMap((e) => getExercise(e.exerciseId).muscles))
-  const skipped = steps.some((s) => isSkipped(s, active)) ? <Skipped steps={steps} active={active} onJump={jump} /> : null
+  const warm = new Set(
+    active.entries
+      .filter((e) => e.sets.length > 0 && e.exerciseId !== doing)
+      .map((e) => getExercise(e.exerciseId))
+      // ยืนทรงตัวไม่ได้ทำให้กล้ามเนื้อพร้อมรับน้ำหนัก
+      .flatMap((e) => (e.pattern === 'balance' ? [] : e.muscles)),
+  )
+  const skipped = steps.some((s, i) => isLeft(s, i, active)) ? <Skipped steps={steps} active={active} onJump={jump} /> : null
   const end = (stopped?: SessionLog['stopped'], effort?: number) => {
     update((s) => finish(stopped === 'pain' && doing ? markPain(s, doing) : s, session, { now: new Date().toISOString(), today: view.today, ...(stopped ? { stopped } : {}), ...(effort !== undefined ? { effort } : {}) }))
     go(stopped === 'symptom' ? 'session' : 'today', stopped === 'symptom' ? 'stopped' : undefined)
@@ -79,13 +90,29 @@ function Player({ planned: whole, active, state, profile, view }: { planned: Pla
           </Button>
         </div>
       </header>
+      {/* ต้องอยู่ก่อนเนื้อหา กล่องที่ปิดจะคืนโฟกัสให้ปุ่มเดิมก่อน แล้วหัวข้อของท่าใหม่จึงได้โฟกัสเป็นลำดับสุดท้าย */}
+      <Dialog open={listing} onClose={() => setListing(false)} title="ทุกท่าในครั้งนี้">
+        <p className="soft">อุปกรณ์ไม่ว่างหรืออยากสลับลำดับ เลือกท่าที่จะทำต่อได้เลย</p>
+        <StepList
+          steps={steps}
+          active={active}
+          onPick={(to) => {
+            setListing(false)
+            jump(to)
+          }}
+        />
+        <Button tone="plain" onClick={() => setListing(false)}>
+          ปิด
+        </Button>
+      </Dialog>
+
       <main className="wrap narrow stack player">
         {step?.kind === 'flow' && (
           <Flow
             key={active.step}
             title={step.type === 'warmup' ? 'อบอุ่นร่างกาย' : 'ผ่อนแรงและยืดเหยียด'}
             items={step.items}
-            onDone={next}
+            onDone={() => next()}
             doneLabel={step.type === 'warmup' ? 'เริ่มฝึก' : 'สรุปผล'}
             note={step.type === 'cooldown' ? skipped : null}
           />
@@ -102,6 +129,7 @@ function Player({ planned: whole, active, state, profile, view }: { planned: Pla
             barKg={state.barKg ?? 20}
             todayOnly={adapt?.bodyweight === true}
             level={strengthLevel(profile.fitness)}
+            focus={session.focus}
             taken={taken}
             today={view.today}
             light={active.light}
@@ -117,21 +145,6 @@ function Player({ planned: whole, active, state, profile, view }: { planned: Pla
           </Button>
         )}
       </main>
-
-      <Dialog open={listing} onClose={() => setListing(false)} title="ทุกท่าในครั้งนี้">
-        <p className="soft">อุปกรณ์ไม่ว่างหรืออยากสลับลำดับ เลือกท่าที่จะทำต่อได้เลย</p>
-        <StepList
-          steps={steps}
-          active={active}
-          onPick={(to) => {
-            setListing(false)
-            jump(to)
-          }}
-        />
-        <Button tone="plain" onClick={() => setListing(false)}>
-          ปิด
-        </Button>
-      </Dialog>
 
       <Dialog open={stopping} onClose={() => setStopping(false)} title="หยุดเพราะอะไร">
         <Alert title="มีอาการเหล่านี้">

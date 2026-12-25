@@ -7,7 +7,7 @@ import { buildProgram, itemSeconds, type Block, type CardioPlan, type Item, type
 import { advise } from './progression'
 import { SORE_AREAS, type Adapt, type Profile, type SessionLog } from './schema'
 import { screen } from './screening'
-import { fitFor, usable, type Fit } from './select'
+import { fitFor, needsEasy, usable, type Fit } from './select'
 import type { Level } from './types'
 
 const itemsOf = (blocks: readonly Block[], ...types: Block['type'][]): Item[] => blocks.flatMap((b) => (b.type !== 'cardio' && types.includes(b.type) ? b.items : []))
@@ -102,6 +102,42 @@ describe('การฝึกที่ปรับเฉพาะวัน', () =
       const gone = new Map(changes.map((c) => [c.from, c.to]))
       expect(before.flatMap((id) => (gone.has(id) ? (gone.get(id) ?? []) : id))).toEqual(after)
       expect(fewerSets).toBeGreaterThanOrEqual(0)
+    })
+  })
+  it('ปวดหลังแล้วไม่มีเดดลิฟต์ที่ถือน้ำหนักหรือสควอทบาร์เบล เพราะหลังต้องรับน้ำหนัก', async () => {
+    await forAny(({ s, fit, level }) => {
+      const { session } = adaptSession(s, { sore: ['back'] }, fit, level)
+      for (const i of itemsOf(session.blocks, 'strength')) {
+        const e = getExercise(i.exerciseId)
+        expect(e.loadable === true && (e.also?.includes('back') === true || i.exerciseId === 'barbell-back-squat'), i.exerciseId).toBe(false)
+      }
+    })
+  })
+  it('ผู้ที่ต้องเลือกแบบเบาก่อนไม่ได้ท่าแทนที่ยากกว่าท่าในแผน', async () => {
+    let seen = 0
+    await forAny(({ s, fit, level }) => {
+      if (!needsEasy(fit.permit)) return
+      for (const c of adaptSession(s, { bodyweight: true }, fit, level).changes) {
+        if (!c.to) continue
+        seen++
+        expect(getExercise(c.to).level, `${c.from} เป็น ${c.to}`).toBeLessThanOrEqual(getExercise(c.from).level)
+      }
+    })
+    expect(seen).toBeGreaterThan(20)
+  })
+  it('ชื่อการฝึกตรงกับสิ่งที่เหลือ และบอกครบว่าช่วงไหนสั้นลง', async () => {
+    await forAny(({ s, adapt, fit, level }) => {
+      const { session, cardio, shorter, empty } = adaptSession(s, adapt, fit, level)
+      const has = (t: Block['type']) => session.blocks.some((b) => b.type === t)
+      if (!empty) {
+        expect(session.title.includes('คาร์ดิโอ')).toBe(has('cardio'))
+        if (!has('strength') && itemsOf(s.blocks, 'strength').length) expect(session.title).toMatch(/^(ทรงตัว|คาร์ดิโอ)/)
+      }
+      for (const t of ['warmup', 'balance', 'cooldown'] as const) expect(shorter.includes(t), t).toBe(seconds(session, t) < seconds(s, t))
+      const [a, b] = [cardioOf(s), cardioOf(session)]
+      expect(cardio === 'cut').toBe(a !== undefined && b === undefined)
+      if (a && b) expect(cardio === 'changed').toBe(a.intensity !== b.intensity || a.modality !== b.modality || a.kind !== b.kind)
+      if (cardio === 'same') expect(b?.minutes).toBe(a?.minutes)
     })
   })
   it('ผู้ที่ต้องฝึกทรงตัวยังได้ฝึกทรงตัวแม้เวลาน้อย', async () => {

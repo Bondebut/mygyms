@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { logDay } from './dates'
+import { addDays, logDay } from './dates'
 import type { Entry, SessionLog } from './schema'
 import { newRecords, records, steadyWeeks, trainedSets, weeklyStats } from './stats'
 
@@ -30,6 +30,12 @@ describe('ความสม่ำเสมอ', () => {
     expect(steadyWeeks(days('2026-12-08', '2026-12-10', '2026-12-15', '2026-12-17', '2026-12-21', '2026-12-23'))).toBe(3)
     expect(steadyWeeks(days('2026-12-08', '2026-12-10', '2026-12-15'))).toBe(0)
     expect(steadyWeeks([])).toBe(0)
+  })
+  it('ฝึกต่อเนื่องเกินสามเดือนแล้วตัวเลขไม่หยุดอยู่ที่ความยาวกราฟ', () => {
+    const on = Array.from({ length: 20 }, (_, i) => i * 7).flatMap((n) => [addDays('2026-12-14', -n), addDays('2026-12-16', -n)])
+    const logs = on.map((d) => log(d, []))
+    expect(weeklyStats(logs, logDay, '2026-12-25').length).toBeLessThan(20)
+    expect(steadyWeeks(weeklyStats(logs, logDay, '2026-12-25', Infinity))).toBe(20)
   })
 })
 

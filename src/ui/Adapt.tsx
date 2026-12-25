@@ -6,27 +6,31 @@ import { SORE_AREAS, type Adapt, type AppState } from '../domain/schema'
 import { setTweak, tweakFor } from '../state/actions'
 import type { View } from '../state/derive'
 import { update } from '../state/store'
-import { countMoves } from './describe'
+import { cardioText, countMoves } from './describe'
 import { Button, CheckGroup, Dialog, RadioGroup } from './kit'
-import { SORE_TEXT } from './text'
+import { INTENSITY_TEXT, SORE_TEXT } from './text'
 
 type Ready = View & { program: NonNullable<View['program']>; fit: NonNullable<View['fit']> }
 
 const MINUTES = [60, 45, 30, 20, 15] as const
 const names = (ids: string[]) => ids.map((id) => getExercise(id).name).join(', ')
+const PART_TEXT = { warmup: 'อบอุ่นร่างกาย', balance: 'ฝึกทรงตัว', cooldown: 'ยืดเหยียด' } as const
 
 /** สิ่งที่ต่างจากแผน บอกเป็นประโยคสั้นๆ ก่อนผู้ใช้กดตกลง */
-export function changeLines({ changes, fewerSets, cardio, session }: Adapted): string[] {
+export function changeLines({ changes, fewerSets, cardio, shorter, session }: Adapted): string[] {
   const cut = (why: Adapted['changes'][number]['why']) => changes.filter((c) => c.to === null && c.why === why).map((c) => c.from)
   const [sore, gear, time] = [cut('sore'), cut('gear'), cut('time')]
-  const minutes = session.blocks.find((b) => b.type === 'cardio')?.cardio.minutes
+  const now = session.blocks.find((b) => b.type === 'cardio')?.cardio
   return [
-    ...(sore.length ? [`พัก${names(sore)}`] : []),
-    ...changes.flatMap((c) => (c.to ? [`ใช้${getExercise(c.to).name}แทน${getExercise(c.from).name}`] : [])),
-    ...(gear.length ? [`ตัด${names(gear)}ออก เพราะไม่มีท่าน้ำหนักตัวที่ใช้แทนได้`] : []),
-    ...(time.length ? [`ตัด${names(time)}ออก เพราะเวลาไม่พอ`] : []),
-    ...(fewerSets > 0 ? [`ลดลง ${fewerSets} เซ็ต`] : []),
-    ...(cardio === 'cut' ? ['ไม่มีคาร์ดิโอ'] : cardio === 'easier' ? [`คาร์ดิโอระดับเบา ${minutes} นาที`] : cardio === 'shorter' ? [`คาร์ดิโอเหลือ ${minutes} นาที`] : []),
+    ...(sore.length ? [`ไม่ทำท่า ${names(sore)} เพราะยังปวดเมื่อย`] : []),
+    ...changes.flatMap((c) => (c.to ? [`เปลี่ยนท่า ${getExercise(c.from).name} เป็น ${getExercise(c.to).name}`] : [])),
+    ...(gear.length ? [`ไม่ทำท่า ${names(gear)} เพราะไม่มีท่าที่ใช้น้ำหนักตัวแทนได้`] : []),
+    ...(time.length ? [`ไม่ทำท่า ${names(time)} เพราะเวลาไม่พอ`] : []),
+    ...(fewerSets > 0 ? [`ท่าที่เหลือลดรวม ${fewerSets} เซ็ต`] : []),
+    ...(cardio === 'cut' ? ['ไม่มีคาร์ดิโอ'] : []),
+    ...(now && cardio === 'changed' ? [`คาร์ดิโอเปลี่ยนเป็น${cardioText(now)} ระดับ${INTENSITY_TEXT[now.intensity].name}`] : []),
+    ...(now && cardio === 'shorter' ? [`คาร์ดิโอเหลือ ${now.minutes} นาที`] : []),
+    ...(shorter.length ? [`ช่วง${shorter.map((t) => PART_TEXT[t]).join('และ')}สั้นลง`] : []),
   ]
 }
 
@@ -41,6 +45,9 @@ export function AdaptToday({ session, state, view }: { session: Session; state: 
   }
   const needsGear = session.blocks.some((b) => b.type === 'strength' && b.items.some((i) => getExercise(i.exerciseId).gear.every((g) => g.length > 0)))
   const lifts = session.blocks.some((b) => b.type === 'strength')
+  const cardio = session.blocks.find((b) => b.type === 'cardio')?.cardio
+  // วันที่มีแต่คาร์ดิโอ มีแค่ขาที่ทำให้ต้องลดความหนัก
+  const areas = lifts ? SORE_AREAS : cardio && cardio.intensity !== 'light' ? (['legs'] as const) : []
   const result = draft && isAdapted(draft) ? adaptSession(session, draft, view.fit, view.program.level) : null
   const lines = result ? changeLines(result) : []
   return (
@@ -77,12 +84,12 @@ export function AdaptToday({ session, state, view }: { session: Session; state: 
                 }}
               />
             )}
-            {lifts && (
+            {areas.length > 0 && (
               <CheckGroup
                 legend="ยังปวดเมื่อยส่วนไหน"
-                hint="ปวดตึงกล้ามเนื้อจากการฝึกครั้งก่อน ถ้าเจ็บแปลบ บวม หรือเจ็บที่ข้อ ให้หยุดพัก แล้วแก้ส่วนที่ต้องระวังในหน้าข้อมูลของฉัน"
+                hint="เลือกเฉพาะอาการปวดตึงจากการฝึกครั้งก่อน ถ้าเจ็บแปลบหรือเจ็บที่ข้อ วันนี้ให้พัก แล้วเพิ่มใน “ส่วนที่ต้องระวัง” ที่หน้าข้อมูลของฉัน ถ้าบวม ลงน้ำหนักไม่ได้ ชา หรือเจ็บเกิน 24 ชั่วโมง ให้พบแพทย์"
                 columns
-                options={SORE_AREAS.map((v) => ({ value: v, label: SORE_TEXT[v] }))}
+                options={areas.map((v) => ({ value: v, label: SORE_TEXT[v] }))}
                 value={draft.sore ?? []}
                 onChange={(v) => {
                   const { sore: _drop, ...rest } = draft
@@ -100,7 +107,7 @@ export function AdaptToday({ session, state, view }: { session: Session; state: 
                     ))}
                   </ul>
                 ) : (
-                  <p>ท่าในแผนวันนี้เหมาะอยู่แล้ว ไม่ต้องเปลี่ยน</p>
+                  <p>แผนวันนี้ใช้ได้อยู่แล้ว ไม่มีอะไรเปลี่ยน</p>
                 )}
                 <p className="soft">มีผลเฉพาะการฝึกครั้งนี้ แผนเดิมไม่เปลี่ยน</p>
               </section>

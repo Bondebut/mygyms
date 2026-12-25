@@ -28,8 +28,17 @@ export const bandOnly = (e: Exercise, f: Fit) => {
   return e.loadable === true && sets.length > 0 && sets.every((g) => g.includes('band'))
 }
 
+/** ผู้ที่ต้องเลือกแบบเบาก่อน */
+export const needsEasy = (p: Permit) => p.age >= 60 || p.ceiling === 'light' || p.maternity || p.needsBalance
+
+/** ระดับท่าสูงสุดตามผลคัดกรอง ผู้ใช้เลือกท่าเองหรือเลื่อนระดับแล้วก็เกินนี้ไม่ได้ */
+export const levelCap = (level: Level, p: Permit): Level => (p.ceiling === 'light' || p.maternity ? 1 : needsEasy(p) && level > 2 ? 2 : level)
+
+/** ท่าทรงตัวมีลำดับความยากของตัวเองในแผน จึงไม่ใช้เพดานระดับ */
+const inReach = (e: Exercise, f: Fit, maxLevel: Level) => e.level <= (e.pattern === 'balance' ? maxLevel : levelCap(maxLevel, f.permit))
+
 export const usable = (e: Exercise, f: Fit, maxLevel: Level) =>
-  e.level <= maxLevel && !f.excluded.has(e.id) && hasGear(e, f.equipment) && isSafe(e, f)
+  inReach(e, f, maxLevel) && !f.excluded.has(e.id) && hasGear(e, f.equipment) && isSafe(e, f)
 
 export function pool(pattern: Pattern, f: Fit, maxLevel: Level): Exercise[] {
   return EXERCISES.filter((e) => e.pattern === pattern && usable(e, f, maxLevel))

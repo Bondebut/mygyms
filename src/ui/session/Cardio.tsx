@@ -10,7 +10,7 @@ import { Button, Meter, PageTitle, Stepper } from '../kit'
 import { INTENSITY_TEXT } from '../text'
 import { buzz, useClock } from '../useClock'
 
-export function Cardio({ cardio, body, permit, step, timer, onDone }: { cardio: CardioPlan; body: Body; permit: Permit; step: number; timer: ActiveSession['timer']; onDone: () => void }) {
+export function Cardio({ cardio, body, permit, step, timer, onDone }: { cardio: CardioPlan; body: Body; permit: Permit; step: number; timer: ActiveSession['timer']; /** true คือตั้งใจข้าม */ onDone: (skip?: boolean) => void }) {
   const t = useClock({
     saved: timer?.step === step ? { done: timer.done, since: timer.since === null ? null : Date.parse(timer.since) } : undefined,
     onChange: (c) => update((s) => setTimer(s, { step, done: Math.min(86_400, c.done), since: c.since === null ? null : new Date(c.since).toISOString() })),
@@ -90,7 +90,7 @@ export function Cardio({ cardio, body, permit, step, timer, onDone }: { cardio: 
           {over ? 'บันทึกคาร์ดิโอ' : t.elapsed > 0 ? 'จบคาร์ดิโอ' : 'ทำเสร็จแล้ว ใส่เวลาเอง'}
         </Button>
       </div>
-      <Button tone="quiet" onClick={onDone}>
+      <Button tone="quiet" onClick={() => onDone(true)}>
         ข้ามคาร์ดิโอ
       </Button>
     </>

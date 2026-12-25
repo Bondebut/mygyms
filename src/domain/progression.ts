@@ -35,7 +35,8 @@ export const EASIER: Readonly<Record<string, string>> = Object.fromEntries(Objec
 
 export type Advice =
   | { kind: 'start'; text: string }
-  | { kind: 'keep'; kg?: number; text: string }
+  /** again คือทำเหมือนครั้งก่อนได้เลย ไม่ใช่วันที่ต้องเบาลง */
+  | { kind: 'keep'; kg?: number; text: string; again?: true }
   | { kind: 'up'; kg?: number; text: string; to?: string }
   | { kind: 'down'; kg?: number; text: string; to?: string }
   | { kind: 'swap'; text: string }
@@ -152,6 +153,7 @@ export function advise({ item, logs, fit, today, light }: AdviceInput): Advice {
   }
   return {
     kind: 'keep',
+    again: true,
     ...at,
     text: kg ? `ครั้งก่อนใช้ ${kg} กก. วันนี้ใช้เท่าเดิม แล้วพยายามทำให้ได้จำนวนครั้งสูงสุดที่กำหนด` : 'ทำต่อเหมือนครั้งก่อน แล้วพยายามทำให้ได้จำนวนครั้งหรือเวลาสูงสุดที่กำหนด',
   }
