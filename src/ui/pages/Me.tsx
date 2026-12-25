@@ -7,7 +7,7 @@ import { SOURCES } from '../../domain/sources'
 import { settle } from '../../state/derive'
 import { update } from '../../state/store'
 import { ClearanceForm } from '../Clearance'
-import { DeleteAll, ImportBackup, currentBackup, downloadBackup } from '../Data'
+import { DeleteAll, ImportBackup, canDownload, currentBackup, downloadBackup } from '../Data'
 import { installed } from '../installed'
 import { Button, PageTitle } from '../kit'
 import { go } from '../route'
@@ -178,7 +178,7 @@ function Backup({ today }: { today: string }) {
       await navigator.clipboard.writeText(currentBackup())
       setMessage('คัดลอกข้อมูลสำรองแล้ว วางเก็บไว้ในที่ปลอดภัย')
     } catch {
-      setMessage('เบราว์เซอร์ไม่ให้คัดลอก ใช้ปุ่มบันทึกไฟล์แทน')
+      setMessage(canDownload ? 'เบราว์เซอร์ไม่ให้คัดลอก ใช้ปุ่มบันทึกไฟล์แทน' : 'เบราว์เซอร์ไม่ให้คัดลอก')
     }
   }
   return (
@@ -186,15 +186,17 @@ function Backup({ today }: { today: string }) {
       <h2>ข้อมูลในเครื่องนี้</h2>
       <p>ทุกอย่างเก็บอยู่ในเบราว์เซอร์ของเครื่องนี้ที่เดียว ถ้าล้างข้อมูลเบราว์เซอร์หรือเปลี่ยนเครื่องจะหายไป สำรองไว้เดือนละครั้งก็พอ</p>
       <div className="actions">
-        <Button
-          tone="plain"
-          onClick={() => {
-            downloadBackup(today)
-            setMessage('สร้างไฟล์สำรองแล้ว ไฟล์นี้มีข้อมูลสุขภาพของคุณ เก็บไว้ในที่ที่คนอื่นเปิดไม่ได้')
-          }}
-        >
-          บันทึกไฟล์สำรอง
-        </Button>
+        {canDownload && (
+          <Button
+            tone="plain"
+            onClick={() => {
+              downloadBackup(today)
+              setMessage('สร้างไฟล์สำรองแล้ว ไฟล์นี้มีข้อมูลสุขภาพของคุณ เก็บไว้ในที่ที่คนอื่นเปิดไม่ได้')
+            }}
+          >
+            บันทึกไฟล์สำรอง
+          </Button>
+        )}
         <Button tone="plain" onClick={() => void copy()}>
           คัดลอกข้อมูลสำรอง
         </Button>

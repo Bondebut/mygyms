@@ -9,6 +9,9 @@ import { go } from './route'
 
 export const currentBackup = () => backupText(getState(), new Date().toISOString())
 
+/** หน้าทดลองแบบไฟล์เดียวเปิดในกรอบที่ห้ามดาวน์โหลด จึงมีแค่ปุ่มคัดลอก */
+export const canDownload = !__SINGLE_FILE__
+
 export function downloadBackup(today: string): void {
   const url = URL.createObjectURL(new Blob([currentBackup()], { type: 'application/json' }))
   const a = document.createElement('a')
@@ -97,7 +100,7 @@ export function DeleteAll({ today, tone = 'plain' }: { today: string; tone?: 'pl
         <p>คำตอบ แผน เป้าหมาย และบันทึกการฝึกทั้งหมดจะถูกลบจากเครื่องนี้ทันทีและกู้คืนไม่ได้ แอปจะจัดแผนให้ไม่ได้จนกว่าคุณจะยินยอมและประเมินใหม่</p>
         {has && <p>ไฟล์สำรองที่คุณบันทึกแยกไว้จะไม่ถูกลบ</p>}
         <div className="actions column">
-          {has && (
+          {has && canDownload && (
             <Button tone="plain" onClick={() => downloadBackup(today)}>
               บันทึกไฟล์สำรองก่อน
             </Button>

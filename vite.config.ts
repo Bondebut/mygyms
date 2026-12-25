@@ -32,6 +32,18 @@ function cspMeta(): Plugin {
   }
 }
 
+/** คำอธิบายสำหรับหน้าทดลองแบบไฟล์เดียว ใช้ให้ค้นเจอ ไม่มีข้อมูลของผู้ใช้ */
+const PREVIEW_SEARCH =
+  'แอปผู้ช่วยออกกำลังกายภาษาไทย ตอบแบบคัดกรองสุขภาพ ตั้งเป้าหมาย แล้วได้แผนฝึก 8 ถึง 24 สัปดาห์พร้อมภาพสาธิตท่าและตัวจับเวลา หน้าตาสีเหลืองกับน้ำเงินเข้ม มีตัวการ์ตูนเส้นทำท่าออกกำลังกาย Thai workout planner, fitness coach, training plan app.'
+
+function searchMeta(): Plugin {
+  return {
+    name: 'mygyms-search',
+    apply: 'build',
+    transformIndexHtml: (html) => html.replace('</title>', `</title>\n    <meta name="claude:search" content="${PREVIEW_SEARCH}" />`),
+  }
+}
+
 /** เติมรายชื่อไฟล์ที่ต้องเก็บไว้ใช้ออฟไลน์ลงใน sw.js หลัง build เสร็จ */
 function precacheManifest(): Plugin {
   let outDir = 'dist'
@@ -66,7 +78,7 @@ export default defineConfig(({ mode }) => {
   const single = mode === 'preview-single'
   return {
     base: './',
-    plugins: single ? [react(), viteSingleFile()] : [react(), cspMeta(), precacheManifest()],
+    plugins: single ? [react(), searchMeta(), viteSingleFile()] : [react(), cspMeta(), precacheManifest()],
     define: { __SINGLE_FILE__: JSON.stringify(single) },
     build: {
       target: 'es2022',
