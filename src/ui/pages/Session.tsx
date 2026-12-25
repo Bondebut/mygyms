@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { strengthLevel } from '../../domain/assessment'
 import { lightSession, type Block, type CardioPlan, type Item, type Session as Plan } from '../../domain/plan'
 import type { ActiveSession, AppState, Profile, SessionLog } from '../../domain/schema'
-import { PREGNANCY_FLAGS, PREGNANCY_FLAG_TEXT, RED_FLAGS, RED_FLAG_TEXT } from '../../domain/readiness'
+import { MATERNITY_FLAG_TEXT, RED_FLAGS, RED_FLAG_TEXT, maternityFlags } from '../../domain/readiness'
 import { finish, goStep, hasWork } from '../../state/actions'
 import type { View } from '../../state/derive'
 import { update } from '../../state/store'
@@ -114,7 +114,9 @@ function Player({ session, active, logs, profile, view }: { session: Plan; activ
             {RED_FLAGS.map((f) => (
               <li key={f}>{RED_FLAG_TEXT[f]}</li>
             ))}
-            {view.permit.pregnant && PREGNANCY_FLAGS.map((f) => <li key={f}>{PREGNANCY_FLAG_TEXT[f]}</li>)}
+            {maternityFlags(view.permit).map((f) => (
+              <li key={f}>{MATERNITY_FLAG_TEXT[f]}</li>
+            ))}
           </ul>
           <Button tone="danger" className="wide" onClick={() => end('symptom')}>
             มีอาการ หยุดทันที

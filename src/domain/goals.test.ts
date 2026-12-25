@@ -20,6 +20,11 @@ describe('เป้าลดน้ำหนัก', () => {
     expect(lose(48, 24).verdict).toBe('no')
     expect(lose(48, 24).suggest?.to).toBeGreaterThanOrEqual(minHealthyWeight(162))
   })
+  it('ค่าที่เสนอแทนเมื่อน้ำหนักเกินเล็กน้อยไม่ถูกปัดจนเกิน 5%', () => {
+    const p = person({ body: { heightCm: 150, weightKg: 53 } })
+    const at = (to: number) => checkGoal('lose', { metric: 'weight', from: 53, to }, 8, p.body, permitOf(p))
+    expect(at(at(43).suggest?.to ?? 0).verdict).not.toBe('no')
+  })
   it('ทุกคำตอบที่ผ่านอยู่ในเกณฑ์ และทุกค่าที่เสนอแทนผ่านเกณฑ์จริง', async () => {
     await fc.assert(
       fc.property(anyBody, fc.integer({ min: 35, max: 160 }), fc.constantFrom(8 as const, 12 as const, 16 as const, 24 as const), (body, to, weeks) => {

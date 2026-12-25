@@ -98,6 +98,15 @@ describe('เพดานและข้อห้ามหลังผ่าน�
     expect(p.needsBalance).toBe(true)
     expect(p.banned.has('unsteady')).toBe(true)
   })
+  it('ล้มจนบาดเจ็บหรือล้มซ้ำต้องพบแพทย์ก่อน', () => {
+    expect(ids(check(person({ health: { falls: ['serious'] } })))).toEqual(['fallsHigh'])
+    expect(permitOf(person({ health: { falls: ['serious'] } }), cleared('moderate')).needsBalance).toBe(true)
+  })
+  it('เบาหวานไม่มีท่ายกหนักหรือท่าหัวต่ำ จนกว่าแพทย์จะอนุญาตระดับหนัก', () => {
+    const p = person({ health: { conditions: ['diabetes'] }, fitness: REGULAR })
+    expect(permitOf(p).banned.has('heavy')).toBe(true)
+    expect(permitOf(p, cleared('vigorous')).banned.has('heavy')).toBe(false)
+  })
 })
 
 it('ผู้ที่มีอาการ ความดันสูงมาก หรือถูกล็อก ไม่มีทางได้ใบอนุญาตจากแอปโดยไม่มีแพทย์', async () => {
@@ -108,6 +117,7 @@ it('ผู้ที่มีอาการ ความดันสูงมา
       expect(profile.health.urgent).toEqual([])
       expect(profile.health.symptoms).toEqual([])
       expect(profile.health.maternity).toBe('none')
+      expect(profile.health.falls).not.toContain('serious')
       expect(profile.body.bp?.sys ?? 0).toBeLessThan(160)
       expect(profile.body.restingHr ?? 0).toBeLessThanOrEqual(100)
     }),

@@ -124,6 +124,7 @@ export function screen({ profile, clearance, holdSince, today }: ScreeningInput)
   }
   if (pregnant) need.push({ id: 'pregnant', text: 'กำลังตั้งครรภ์ แพทย์ต้องดูก่อนว่าไม่มีข้อห้าม', source: 'pregnancy' })
   if (health.maternity === 'postpartum') need.push({ id: 'postpartum', text: 'คลอดมาไม่เกิน 1 ปี ต้องแน่ใจว่าแผลหายและไม่มีข้อห้าม', source: 'postpartum' })
+  if (health.falls.includes('serious')) need.push({ id: 'fallsHigh', text: 'ล้มจนบาดเจ็บ ล้มซ้ำ ลุกเองไม่ไหว หรือหมดสติก่อนล้ม ควรตรวจหาสาเหตุก่อนเริ่มฝึก', source: 'falls' })
   if (has('surgery')) need.push({ id: 'surgery', text: 'ผ่าตัดหรือกระดูกหักภายใน 3 เดือนที่ผ่านมา' })
   if (has('fracture')) need.push({ id: 'fracture', text: 'เคยกระดูกหักจากแรงเบาๆ หรือกระดูกสันหลังยุบ', source: 'osteoporosis' })
   if (has('otherLimit')) need.push({ id: 'otherLimit', text: 'แพทย์เคยบอกให้จำกัดการออกกำลังกาย' })
@@ -150,7 +151,11 @@ export function screen({ profile, clearance, holdSince, today }: ScreeningInput)
     }
   }
   if (has('heart')) ban('heavy', 'static-hold', 'impact')
-  if (has('diabetes')) notes.push({ id: 'diabetes', text: 'ใส่รองเท้าที่พอดีและตรวจเท้าหลังฝึก ถ้ามีเบาหวานขึ้นตาให้ถามแพทย์เรื่องการยกน้ำหนักก่อน', source: 'diabetes' })
+  if (has('diabetes')) {
+    // แอปไม่รู้ว่ามีเบาหวานขึ้นตาหรือไม่ จึงกันท่ายกหนักและท่าหัวต่ำไว้จนกว่าแพทย์จะอนุญาตระดับหนัก
+    if (!clearedVigorous) ban('heavy', 'inverted')
+    notes.push({ id: 'diabetes', text: 'ใส่รองเท้าที่พอดีและตรวจเท้าหลังฝึก ถ้ามีเบาหวานขึ้นตา แผลที่เท้า หรือเท้าชา ให้ถามแพทย์ก่อนฝึก', source: 'diabetes' })
+  }
   if (has('hypertension') || bpRaised) {
     ban('inverted')
     if (!clearedVigorous) {

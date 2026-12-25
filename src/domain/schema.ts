@@ -42,7 +42,7 @@ export const CONDITIONS = [
   'heart', 'diabetes', 'kidney', 'hypertension', 'lung', 'osteoporosis', 'fracture', 'eatingDisorder', 'surgery', 'otherLimit', 'unsure',
 ] as const
 export const MEDS = ['heartRate', 'glucoseLowering'] as const
-export const FALLS = ['fell', 'unsteady', 'afraid'] as const
+export const FALLS = ['serious', 'fell', 'unsteady', 'afraid'] as const
 
 export const healthSchema = z.object({
   urgent: z.array(z.enum(URGENT_SIGNS)),

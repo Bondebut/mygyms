@@ -127,7 +127,7 @@ export function checkGoal(type: GoalType, outcome: NonNullable<Goal['outcome']>,
     }
     const drop = from - to
     if (bmi({ ...body, weightKg: from }) < 25 && drop > from * 0.05 + 0.05) {
-      return { verdict: 'no', text: 'น้ำหนักเกินเพียงเล็กน้อย จึงตั้งเป้าลดได้ไม่เกิน 5% ของน้ำหนักตัว', suggest: { to: r1(Math.max(floor, from * 0.95)) } }
+      return { verdict: 'no', text: 'น้ำหนักเกินเพียงเล็กน้อย จึงตั้งเป้าลดได้ไม่เกิน 5% ของน้ำหนักตัว', suggest: { to: Math.max(floor, Math.ceil(from * 9.5 - 1e-9) / 10) } }
     }
     const rate = drop / weeks
     const limit = lossLimitPerWeek(from)

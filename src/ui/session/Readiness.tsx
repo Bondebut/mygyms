@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Session } from '../../domain/plan'
 import type { Permit } from '../../domain/screening'
-import { PREGNANCY_FLAGS, PREGNANCY_FLAG_TEXT, RED_FLAGS, RED_FLAG_TEXT, preparations, readiness, type PregnancyFlag, type RedFlag } from '../../domain/readiness'
+import { MATERNITY_FLAG_TEXT, RED_FLAGS, RED_FLAG_TEXT, maternityFlags, preparations, readiness, type MaternityFlag, type RedFlag } from '../../domain/readiness'
 import { begin } from '../../state/actions'
 import { update } from '../../state/store'
 import { Button, CheckGroup, PageTitle, RadioGroup } from '../kit'
@@ -9,7 +9,7 @@ import { go } from '../route'
 
 /** ถามก่อนฝึกทุกครั้ง ใช้เวลาไม่ถึงครึ่งนาที */
 export function ReadinessCheck({ session, permit, today }: { session: Session; permit: Permit; today: string }) {
-  const [flags, setFlags] = useState<(RedFlag | PregnancyFlag)[] | null>(null)
+  const [flags, setFlags] = useState<(RedFlag | MaternityFlag)[] | null>(null)
   const [sick, setSick] = useState<'yes' | 'no' | null>(null)
   const [energy, setEnergy] = useState<'good' | 'low' | null>(null)
   const [tried, setTried] = useState(false)
@@ -45,8 +45,8 @@ export function ReadinessCheck({ session, permit, today }: { session: Session; p
       <CheckGroup
         legend="วันนี้มีอาการเหล่านี้ไหม"
         options={[
-          ...RED_FLAGS.map((v) => ({ value: v as RedFlag | PregnancyFlag, label: RED_FLAG_TEXT[v] })),
-          ...(permit.pregnant ? PREGNANCY_FLAGS.map((v) => ({ value: v as RedFlag | PregnancyFlag, label: PREGNANCY_FLAG_TEXT[v] })) : []),
+          ...RED_FLAGS.map((v) => ({ value: v as RedFlag | MaternityFlag, label: RED_FLAG_TEXT[v] })),
+          ...maternityFlags(permit).map((v) => ({ value: v as RedFlag | MaternityFlag, label: MATERNITY_FLAG_TEXT[v] })),
         ]}
         none="ไม่มีข้อไหนเลย"
         value={flags}

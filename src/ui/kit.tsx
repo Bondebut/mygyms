@@ -275,7 +275,7 @@ export function SourceLink({ id }: { id: SourceId }) {
   const s = SOURCES[id]
   return (
     <a className="source" href={s.url} target="_blank" rel="noreferrer">
-      ที่มา: {s.by} {s.year}
+      ที่มา: {`${s.by} ${s.year}`.trim()}
       <span className="sr"> (เปิดแท็บใหม่)</span>
     </a>
   )

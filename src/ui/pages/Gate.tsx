@@ -33,7 +33,7 @@ export function Gate({ screening, today }: { screening: Blocked; today: string }
           <PageTitle focusKey="blocked">วันนี้ยังออกกำลังกายไม่ได้</PageTitle>
           <Alert title="ค่าที่วัดได้สูงเกินเกณฑ์ปลอดภัย">
             <ReasonList items={screening.reasons} />
-            <p>ถ้าเจ็บหน้าอก ปวดหัวรุนแรง ตามัว พูดไม่ชัด หรือแขนขาอ่อนแรงร่วมด้วย ให้โทร 1669 ทันที</p>
+            <p>ถ้าเจ็บหน้าอก หายใจไม่ทัน ปวดหัวหรือปวดหลังรุนแรง ตามัว พูดไม่ชัด ชา หรืออ่อนแรงร่วมด้วย ให้โทร 1669 ทันที</p>
             <Call1669 />
           </Alert>
           <section>

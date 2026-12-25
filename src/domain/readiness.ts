@@ -10,18 +10,24 @@ export const RED_FLAG_TEXT: Record<RedFlag, string> = {
   palpitations: 'ใจสั่นหรือหัวใจเต้นผิดจังหวะ',
 }
 
-export const PREGNANCY_FLAGS = ['bleeding', 'contractions', 'fluid', 'calf', 'headache'] as const
-export type PregnancyFlag = (typeof PREGNANCY_FLAGS)[number]
-export const PREGNANCY_FLAG_TEXT: Record<PregnancyFlag, string> = {
+/** สัญญาณหยุดฝึกขณะตั้งครรภ์ (ACOG 2020) และข้อควรระวังหลังคลอด (CSEP 2025) */
+export const PREGNANCY_FLAGS = ['bleeding', 'contractions', 'fluid', 'calf', 'headache', 'weak'] as const
+export const POSTPARTUM_FLAGS = ['moreBleeding', 'wound', 'calf', 'headache'] as const
+export type MaternityFlag = (typeof PREGNANCY_FLAGS)[number] | (typeof POSTPARTUM_FLAGS)[number]
+export const maternityFlags = (p: Pick<Permit, 'pregnant' | 'maternity'>): readonly MaternityFlag[] => (p.pregnant ? PREGNANCY_FLAGS : p.maternity ? POSTPARTUM_FLAGS : [])
+export const MATERNITY_FLAG_TEXT: Record<MaternityFlag, string> = {
   bleeding: 'เลือดออกทางช่องคลอด',
-  contractions: 'ท้องแข็งเป็นจังหวะหรือเจ็บครรภ์',
+  contractions: 'ปวดท้อง หรือท้องแข็งเป็นจังหวะ',
   fluid: 'มีน้ำใสไหลจากช่องคลอด',
   calf: 'ปวดหรือบวมที่น่อง',
   headache: 'ปวดหัวมาก',
+  weak: 'กล้ามเนื้ออ่อนแรงจนทรงตัวไม่ดี',
+  moreBleeding: 'เลือดออกหรือน้ำคาวปลามากขึ้น',
+  wound: 'เจ็บแผลผ่าคลอดหรือแผลฝีเย็บมากขึ้น',
 }
 
 export interface ReadinessAnswers {
-  flags: (RedFlag | PregnancyFlag)[]
+  flags: (RedFlag | MaternityFlag)[]
   /** มีไข้หรือไม่สบายอยู่ หรือเพิ่งหายไม่ถึง 48 ชั่วโมง */
   sick: boolean
   energy: 'good' | 'low'
@@ -39,7 +45,11 @@ export function readiness(a: ReadinessAnswers): Readiness {
 export function preparations(permit: Permit, outdoorCardio: boolean): string[] {
   const out: string[] = []
   if (permit.checksGlucose) {
-    out.push('ตรวจน้ำตาลก่อนฝึก ถ้าต่ำกว่า 90 มก./ดล. ให้กินคาร์โบไฮเดรต 15 ถึง 30 กรัมก่อน ถ้าสูงกว่า 250 ให้ตรวจคีโตนและทำตามที่แพทย์สั่ง เก็บน้ำหวานไว้ใกล้ตัว')
+    out.push(
+      'ตรวจน้ำตาลก่อนฝึก ต่ำกว่า 90 มก./ดล. ให้กินคาร์โบไฮเดรต 15 ถึง 30 กรัม แล้วตรวจซ้ำให้ถึง 90 ก่อนเริ่ม',
+      'น้ำตาลตั้งแต่ 250 ขึ้นไปให้ตรวจคีโตน ถ้ามีคีโตนหรือรู้สึกไม่สบาย วันนี้ไม่ฝึก และทำตามที่แพทย์สั่ง',
+      'เก็บน้ำหวานหรือลูกอมไว้ใกล้ตัว และระวังน้ำตาลต่ำในคืนหลังฝึก',
+    )
   }
   if (outdoorCardio) {
     out.push('ถ้าออกกลางแจ้ง เปิดดู Air4Thai ก่อน ถ้าเป็นสีส้มขึ้นไปให้ฝึกในอาคาร และเลี่ยงช่วงแดดจัด')

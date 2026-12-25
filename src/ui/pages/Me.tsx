@@ -133,7 +133,7 @@ export function Me({ state, today, update: appUpdate }: { state: AppState; today
                   <span className="sr"> (เปิดแท็บใหม่)</span>
                 </a>
                 <span className="soft">
-                  {s.by} {s.year}
+                  {`${s.by} ${s.year}`.trim()}
                 </span>
               </li>
             ))}
